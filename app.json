@@ -2,7 +2,11 @@
   "name": "UltraX",
   "description": "UltraX; your powerful WhatsApp multi-session bot!",
   "logo": "https://files.catbox.moe/ia1mgm.jpg",
-  "keywords": ["whatsapp", "bot", "ultrax"],
+  "keywords": [
+    "whatsapp",
+    "bot",
+    "ultrax"
+  ],
   "repository": "https://github.com/Dark-Xploit/CypherX-Ultra",
   "stack": "heroku-24",
   "addons": [
@@ -15,8 +19,8 @@
   },
   "env": {
     "MASTER_PASSWORD": {
-      "description": "Password for the web dashboard. Required to pair sessions and access bot settings.",
-      "value": "123456",
+      "description": "Private password required to add or restore WhatsApp sessions from the dashboard.",
+      "value": "",
       "required": true
     },
     "GITHUB_USERNAME": {
@@ -25,7 +29,12 @@
       "required": true
     },
     "DATABASE_URL": {
-      "description": "PostgreSQL connection string. Automatically set by the Heroku Postgres add-on — do not change.",
+      "description": "PostgreSQL connection string. Automatically set by the Heroku Postgres add-on \u2014 do not change.",
+      "required": false
+    },
+    "SESSION_ID": {
+      "description": "Optional private backup Session ID to restore automatically when no session is active.",
+      "value": "",
       "required": false
     }
   },

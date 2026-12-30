@@ -45,8 +45,23 @@
 
 ---
 
+### Step 2: Get a Session ID
 
-### Step 2: Deploy
+<p align="center">
+  <a href="https://uxpair-08eaa0cdf162.herokuapp.com/" target="_blank">
+    <img src="https://img.shields.io/badge/Server_1-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
+  </a>
+  <a href="https://upair2-5a3a58f1526f.herokuapp.com/" target="_blank">
+    <img src="https://img.shields.io/badge/Server_2-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
+  </a>
+  <a href="https://upair3-c84f15c80ce8.herokuapp.com/" target="_blank">
+    <img src="https://img.shields.io/badge/Server_3-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
+  </a>
+</p>
+
+---
+
+### Step 3: Deploy
 
 Click the button below and fill in the config vars when prompted, make sure you have a functional heroku account:
 
@@ -62,13 +77,16 @@ Click the button below and fill in the config vars when prompted, make sure you 
 
 | Variable | Description | Required |
 |---|---|---|
-| `MASTER_PASSWORD` | Web dashboard password, needed to pair sessions and access settings | ✅ Yes |
+| `MASTER_PASSWORD` | Private password required to add or restore sessions from the dashboard | ✅ Yes |
 | `GITHUB_USERNAME` | Your GitHub username (must have forked this repo) | ✅ Yes |
 | `DATABASE_URL` | PostgreSQL connection string, auto-set by Heroku Postgres add-on | ✅ Yes |
 | `PORT` | Web server port, auto-set by Heroku, don't change unless running on panel | ❌ No |
+| `OPENWEATHER_API_KEY` | API key for the `.weather` command | ❌ No |
+| `SESSION_ID` | Optional backup Session ID to restore at startup when no session is active | ❌ No |
 
 > 💡 On Heroku, set these under **Settings → Config Vars**.  
-> For local development, edit `.env` or use `settings.js` and fill in the values.
+> For local development, copy `.env.example` to `.env` and set the required variables there. Never commit the real `.env` file.
+> Keep both `MASTER_PASSWORD` and `SESSION_ID` private. `SESSION_ID` restores automatically on startup when no session is active; you can also restore a backup with `.pair <session ID>` or the dashboard’s **Restore session** tab. The weather command is unavailable unless `OPENWEATHER_API_KEY` is configured.
 
 ---
 
@@ -83,8 +101,8 @@ cd CypherX-Ultra
 npm install
 
 # 3. Configure environment
-nano settings.js
-# Edit settings.js with your values
+cp .env.example .env
+# Add your MASTER_PASSWORD, optional SESSION_ID, and other required variables to .env.
 
 # 4. Start the bot
 npm start
@@ -98,8 +116,10 @@ Then open `http://localhost:3000` in your browser to access the web dashboard.
 
 - 🔁 **Multi-session**: run multiple WhatsApp accounts simultaneously
 - 🔄 **Auto-update**: pulls latest changes from GitHub automatically
-- 🌐 **Web dashboard**: pair sessions, manage settings and play games via browser
-- 🧩 **Plugin system**: easily extend with custom commands
+- 🌐 **Web dashboard**: pair sessions, manage documented bot settings and per-group moderation, inspect bot status, and play games
+- 🧩 **Local plugins**: built-in commands are organized by category and loaded from `Resources/Plugins`
+- ⚙️ **Hybrid settings**: change any bot or group setting with `.set key value` or `.key value`
+- 🎨 **Terminal log themes**: run `.logstyle` for numbered color/gradient themes, then `.logstyle <number or key>` to select one
 - 🛡️ **Anti-delete / Anti-edit**: catch deleted and edited messages
 - 📊 **Lightweight**: optimised for low-memory environments
 

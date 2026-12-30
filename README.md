@@ -47,17 +47,7 @@
 
 ### Step 2: Get a Session ID
 
-<p align="center">
-  <a href="https://uxpair-08eaa0cdf162.herokuapp.com/" target="_blank">
-    <img src="https://img.shields.io/badge/Server_1-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
-  </a>
-  <a href="https://upair2-5a3a58f1526f.herokuapp.com/" target="_blank">
-    <img src="https://img.shields.io/badge/Server_2-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
-  </a>
-  <a href="https://upair3-c84f15c80ce8.herokuapp.com/" target="_blank">
-    <img src="https://img.shields.io/badge/Server_3-100000?style=for-the-badge&logo=scan&logoColor=white&labelColor=darkred&color=darkred"/>
-  </a>
-</p>
+> Session ID is not required, connect via the bot's web dashboard instead
 
 ---
 

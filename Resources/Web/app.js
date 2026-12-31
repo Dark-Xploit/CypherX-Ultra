@@ -1,920 +1,106 @@
-
-let currentSessionPhone = null;
-let currentSessionToken = null;
-let currentGameCode = null;
-let currentGameType = null; 
-let gamePollingInterval = null;
-let gamePlayerSymbol = null;
-let gameCreatorPhone = null;
-let gameOpponentPhone = null;
-let pairingPollInterval = null;
-let pairingPollTimeout = null;
-let pairingStatusInterval = null;
-let pairingStatusTimeout = null;
-
-const elements = {
-  authNav: document.getElementById('authNav'),
-  loginForm: document.getElementById('loginForm'),
-  registerForm: document.getElementById('registerForm'),
-  loginAlert: document.getElementById('loginAlert'),
-  registerAlert: document.getElementById('registerAlert'),
-  pairCodeBox: document.getElementById('pairCodeBox'),
-  loginPhone: document.getElementById('loginPhone'),
-  accessCode: document.getElementById('accessCode'),
-  accessCodeGroup: document.getElementById('accessCodeGroup'),
-  verifyCodeBtn: document.getElementById('verifyCodeBtn'),
-  pairPhone: document.getElementById('pairPhone'),
-  masterPassword: document.getElementById('masterPassword'),
-
-  settingsDashboard: document.getElementById('settingsDashboard'),
-  sessionOwnerName: document.getElementById('sessionOwnerName'),
-  sessionInfo: document.getElementById('sessionInfo'),
-  settingsContainer: document.getElementById('settingsContainer'),
-  settingsTab: document.getElementById('settingsTab'),
-  gamesTab: document.getElementById('gamesTab'),
-
-  pendingGamesContainer: document.getElementById('pendingGamesContainer'),
-  pendingGameCode: document.getElementById('pendingGameCode'),
-  joinGameForm: document.getElementById('joinGameForm'),
-  gameCodeInput: document.getElementById('gameCodeInput'),
-  gameBoard: document.getElementById('gameBoard'),
-  gameInfo: document.getElementById('gameInfo'),
-  board: document.getElementById('board')
-};
-
-function showAlert(alertDiv, message, type) {
-  alertDiv.className = `alert alert-${type}`;
-  alertDiv.textContent = message;
-  alertDiv.classList.remove('hidden');
-  alertDiv.style.animation = 'slideIn 0.3s ease-out';
-
-  if (type === 'success') {
-    setTimeout(() => {
-      alertDiv.style.animation = 'slideOut 0.3s ease-out';
-      setTimeout(() => alertDiv.classList.add('hidden'), 300);
-    }, 3000);
-  }
-}
-
-function showLoading(container, message = 'Loading...') {
-  container.innerHTML = `
+let currentSessionPhone=null;let currentSessionToken=null;let currentGameCode=null;let currentGameType=null;let gamePollingInterval=null;let gamePlayerSymbol=null;let gameCreatorPhone=null;let gameOpponentPhone=null;let pairingPollInterval=null;let pairingPollTimeout=null;let pairingStatusInterval=null;let pairingStatusTimeout=null;let statusRefreshInterval=null;const elements={authNav:document.getElementById('authNav'),loginForm:document.getElementById('loginForm'),registerForm:document.getElementById('registerForm'),restoreForm:document.getElementById('restoreForm'),loginAlert:document.getElementById('loginAlert'),registerAlert:document.getElementById('registerAlert'),restoreAlert:document.getElementById('restoreAlert'),pairCodeBox:document.getElementById('pairCodeBox'),loginPhone:document.getElementById('loginPhone'),accessCode:document.getElementById('accessCode'),accessCodeGroup:document.getElementById('accessCodeGroup'),verifyCodeBtn:document.getElementById('verifyCodeBtn'),pairPhone:document.getElementById('pairPhone'),masterPassword:document.getElementById('masterPassword'),restoreSessionId:document.getElementById('restoreSessionId'),restorePassword:document.getElementById('restorePassword'),settingsDashboard:document.getElementById('settingsDashboard'),sessionOwnerName:document.getElementById('sessionOwnerName'),sessionInfo:document.getElementById('sessionInfo'),settingsContainer:document.getElementById('settingsContainer'),settingsTab:document.getElementById('settingsTab'),gamesTab:document.getElementById('gamesTab'),accountTab:document.getElementById('accountTab'),accountContainer:document.getElementById('accountContainer'),groupSettingsContainer:document.getElementById('groupSettingsContainer'),statusDot:document.getElementById('statusDot'),statusState:document.getElementById('statusState'),statusMetrics:document.getElementById('statusMetrics'),statusCheckedAt:document.getElementById('statusCheckedAt'),pendingGamesContainer:document.getElementById('pendingGamesContainer'),pendingGameCode:document.getElementById('pendingGameCode'),joinGameForm:document.getElementById('joinGameForm'),gameCodeInput:document.getElementById('gameCodeInput'),gameBoard:document.getElementById('gameBoard'),gameInfo:document.getElementById('gameInfo'),board:document.getElementById('board')};function showAlert(alertDiv,message,type){alertDiv.className=`alert alert-${type}`;alertDiv.textContent=message;alertDiv.classList.remove('hidden');alertDiv.style.animation='slideIn 0.3s ease-out';if(type==='success'){setTimeout(()=>{alertDiv.style.animation='slideOut 0.3s ease-out';setTimeout(()=>alertDiv.classList.add('hidden'),300)},3000)}}function showLoading(container,message='Loading...'){container.innerHTML=`
     <div class="loading">
       <div class="spinner"></div>
       <p>${message}</p>
     </div>
-  `;
-}
-
-function formatValue(value) {
-  if (typeof value === 'boolean') return value ? '✅ Enabled' : '❌ Disabled';
-  if (typeof value === 'object') return JSON.stringify(value, null, 2);
-  return String(value);
-}
-
-function debounce(func, wait) {
-  let timeout;
-  return function executedFunction(...args) {
-    const later = () => {
-      clearTimeout(timeout);
-      func(...args);
-    };
-    clearTimeout(timeout);
-    timeout = setTimeout(later, wait);
-  };
-}
-
-function initAuthNavigation() {
-  document.querySelectorAll('.nav-tab').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      document.querySelectorAll('.nav-tab').forEach(b => b.classList.remove('active'));
-      e.target.classList.add('active');
-
-      const mode = e.target.dataset.mode;
-      elements.loginForm.classList.toggle('hidden', mode === 'register');
-      elements.registerForm.classList.toggle('hidden', mode === 'login');
-    });
-  });
-}
-
-async function requestAccessCode() {
-  const phone = elements.loginPhone.value.trim();
-
-  if (!phone) {
-    showAlert(elements.loginAlert, 'Please enter a phone number', 'error');
-    return;
-  }
-
-  showAlert(elements.loginAlert, 'Requesting access code...', 'info');
-
-  try {
-    const response = await fetch('/api/request-access-code', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone })
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      showAlert(elements.loginAlert, 'Access code sent! Check your message myself', 'success');
-      elements.accessCodeGroup.classList.remove('hidden');
-      elements.verifyCodeBtn.classList.remove('hidden');
-      currentSessionPhone = phone;
-    } else {
-      showAlert(elements.loginAlert, data.error || 'Failed to request access code', 'error');
-    }
-  } catch (error) {
-    showAlert(elements.loginAlert, 'Error: ' + error.message, 'error');
-  }
-}
-
-async function verifyAccessCode() {
-  const code = elements.accessCode.value.trim();
-
-  if (!code) {
-    showAlert(elements.loginAlert, 'Please enter the access code', 'error');
-    return;
-  }
-
-  showAlert(elements.loginAlert, 'Verifying code...', 'info');
-
-  try {
-    const response = await fetch('/api/verify-access-code', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ phone: currentSessionPhone, code })
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      currentSessionToken = data.token;
-      localStorage.setItem('sessionToken', data.token);
-      localStorage.setItem('sessionPhone', currentSessionPhone);
-      loginSuccess();
-    } else {
-      showAlert(elements.loginAlert, data.error || 'Invalid access code', 'error');
-    }
-  } catch (error) {
-    showAlert(elements.loginAlert, 'Error: ' + error.message, 'error');
-  }
-}
-
-async function registerSession() {
-  const phone = elements.pairPhone.value.trim();
-  const password = elements.masterPassword.value;
-
-  if (!phone) {
-    showAlert(elements.registerAlert, 'Please enter your phone number', 'error');
-    return;
-  }
-
-  if (!password) {
-    showAlert(elements.registerAlert, 'Please enter the master password', 'error');
-    return;
-  }
-
-  showAlert(elements.registerAlert, 'Verifying password and generating pairing code...', 'info');
-  elements.pairCodeBox.classList.add('hidden');
-  elements.pairCodeBox.textContent = '';
-
-  try {
-    const registerRes = await fetch('/api/register-session', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password, phone })
-    });
-
-    const data = await registerRes.json();
-
-    if (!registerRes.ok) {
-      showAlert(elements.registerAlert, data.error || 'Registration failed', 'error');
-      return;
-    }
-
-    showAlert(elements.registerAlert, data.message || 'Session registered successfully!', 'success');
-
-    if (data.pairingCode) {
-      elements.pairCodeBox.className = 'alert alert-info';
-      elements.pairCodeBox.textContent = `Pairing Code: ${data.pairingCode}`;
-      elements.pairCodeBox.classList.remove('hidden');
-      startPairingCodePolling(phone, password);
-      startPairingStatusPolling(phone, password);
-    }
-
-    elements.pairPhone.value = '';
-    elements.masterPassword.value = '';
-  } catch (error) {
-    showAlert(elements.registerAlert, 'Error: ' + error.message, 'error');
-  }
-}
-
-function startPairingCodePolling(phone, password) {
-  if (!phone || !password) return;
-
-  if (pairingPollInterval) clearInterval(pairingPollInterval);
-  if (pairingPollTimeout) clearTimeout(pairingPollTimeout);
-
-  const poll = async () => {
-    try {
-      const response = await fetch('/api/pairing-code', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, password })
-      });
-
-      if (response.status === 404) {
-        stopPairingCodePolling();
-        return;
-      }
-
-      const data = await response.json();
-      if (response.ok && data.code) {
-        const currentText = elements.pairCodeBox.textContent || '';
-        const nextText = `Pairing Code: ${data.code}`;
-        if (currentText !== nextText) {
-          elements.pairCodeBox.className = 'alert alert-info';
-          elements.pairCodeBox.textContent = nextText;
-          elements.pairCodeBox.classList.remove('hidden');
-        }
-      }
-    } catch {}
-  };
-
-  pairingPollInterval = setInterval(poll, 5000);
-  pairingPollTimeout = setTimeout(() => stopPairingCodePolling(), 2 * 60 * 1000);
-  poll();
-}
-
-function stopPairingCodePolling() {
-  if (pairingPollInterval) clearInterval(pairingPollInterval);
-  if (pairingPollTimeout) clearTimeout(pairingPollTimeout);
-  pairingPollInterval = null;
-  pairingPollTimeout = null;
-}
-
-function startPairingStatusPolling(phone, password) {
-  if (!phone || !password) return;
-
-  if (pairingStatusInterval) clearInterval(pairingStatusInterval);
-  if (pairingStatusTimeout) clearTimeout(pairingStatusTimeout);
-
-  const poll = async () => {
-    try {
-      const response = await fetch('/api/pairing-status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone, password })
-      });
-
-      const data = await response.json();
-      if (response.ok && data.paired) {
-        showAlert(elements.registerAlert, '✅ Pairing successful! You can now login.', 'success');
-        stopPairingStatusPolling();
-        stopPairingCodePolling();
-        elements.pairCodeBox.classList.add('hidden');
-        elements.pairCodeBox.textContent = '';
-      }
-    } catch {}
-  };
-
-  pairingStatusInterval = setInterval(poll, 3000);
-  pairingStatusTimeout = setTimeout(() => stopPairingStatusPolling(), 2 * 60 * 1000);
-  poll();
-}
-
-function stopPairingStatusPolling() {
-  if (pairingStatusInterval) clearInterval(pairingStatusInterval);
-  if (pairingStatusTimeout) clearTimeout(pairingStatusTimeout);
-  pairingStatusInterval = null;
-  pairingStatusTimeout = null;
-}
-
-function loginSuccess() {
-  document.getElementById('authCard').classList.add('hidden');
-  elements.settingsDashboard.classList.remove('hidden');
-
-  loadSettings();
-}
-
-async function loadSettings() {
-  showLoading(elements.settingsContainer, 'Loading settings...');
-
-  try {
-    const response = await fetch('/api/settings', {
-      headers: { 'Authorization': `Bearer ${currentSessionToken}` }
-    });
-
-    const data = await response.json();
-
-    if (response.ok) {
-      displaySettings(data);
-    } else {
-      logout();
-    }
-  } catch (error) {
-    console.error('Error loading settings:', error);
-    showAlert(elements.loginAlert, 'Failed to load settings', 'error');
-  }
-}
-
-function displaySettings(settings) {
-  elements.sessionInfo.textContent = `Phone: ${currentSessionPhone}`;
-  
-  const META = {
-    prefix:           { label: 'Command Prefix',       desc: 'Character that triggers bot commands (e.g. . / ! / #)', category: 'Bot' },
-    mode:             { label: 'Bot Mode',             desc: 'public = all users | private = owner only | group = groups only', category: 'Bot' },
-    botname:          { label: 'Bot Name',             desc: 'Display name of the bot', category: 'Bot' },
-    ownername:        { label: 'Owner Name',           desc: 'Your personal display name', category: 'Bot' },
-    authorname:       { label: 'Author Name',          desc: 'Author shown in sticker metadata', category: 'Bot' },
-    packname:         { label: 'Pack Name',            desc: 'Sticker pack name', category: 'Bot' },
-    ownernumber:      { label: 'Owner Number',         desc: 'Your WhatsApp number with country code', category: 'Bot' },
-    timezone:         { label: 'Timezone',             desc: 'e.g. Africa/Nairobi, America/New_York', category: 'Bot' },
-    sudo:             { label: 'Sudo Users',           desc: 'Comma-separated numbers with admin access', category: 'Access' },
-    cmdreact:         { label: 'Command React',        desc: 'React with emoji when a command is used', category: 'Reactions' },
-    autoreact:        { label: 'Auto React',           desc: 'Auto-react with emoji to all incoming messages', category: 'Reactions' },
-    autoreactstatus:  { label: 'Auto React Status',   desc: 'Auto-react to contacts\' status updates', category: 'Status' },
-    statusemoji:      { label: 'Status Emoji',         desc: 'Emoji used when reacting to statuses', category: 'Status' },
-    autoviewstatus:   { label: 'Auto View Status',    desc: 'Automatically view all status updates', category: 'Status' },
-    statusantidelete: { label: 'Status Anti-Delete',  desc: 'Recover deleted status updates', category: 'Status' },
-    antibug:          { label: 'Anti-Bug',             desc: 'Block known WhatsApp exploit/crash messages', category: 'Protection' },
-    antidelete:       { label: 'Anti-Delete',          desc: 'Recover deleted messages: private / all / false', category: 'Protection' },
-    antiedit:         { label: 'Anti-Edit',            desc: 'Log edited messages: private / all / false', category: 'Protection' },
-    autotype:         { label: 'Auto Typing',          desc: 'Show typing indicator while processing commands', category: 'Presence' },
-    autoread:         { label: 'Auto Read',            desc: 'Automatically mark messages as read', category: 'Presence' },
-    alwaysonline:     { label: 'Always Online',        desc: 'Keep your presence set to online', category: 'Presence' },
-    autorecord:       { label: 'Auto Record',          desc: 'Show recording indicator in voice chats', category: 'Presence' },
-    xp:               { label: 'Total XP',            desc: 'Earned through games — cannot be edited', category: 'Game Stats', readonly: true },
-    wins:             { label: 'Wins',                 desc: 'Total multiplayer game wins', category: 'Game Stats', readonly: true },
-    losses:           { label: 'Losses',               desc: 'Total multiplayer game losses', category: 'Game Stats', readonly: true },
-    draws:            { label: 'Draws',                desc: 'Total multiplayer game draws', category: 'Game Stats', readonly: true },
-  };
-
-  const categories = {};
-  for (const [key, value] of Object.entries(settings)) {
-    const meta = META[key] || {
-      label: key.replace(/([A-Z])/g, ' $1').replace(/^./, s => s.toUpperCase()),
-      desc: '', category: 'Other'
-    };
-    if (!categories[meta.category]) categories[meta.category] = [];
-    categories[meta.category].push({ key, value, meta });
-  }
-
-  let html = '';
-
-  for (const [cat, items] of Object.entries(categories)) {
-    html += `<div class="settings-section-header">${cat}</div>`;
-
-    for (const { key, value, meta } of items) {
-      const isBool     = typeof value === 'boolean';
-      const isArray    = Array.isArray(value);
-      const isReadonly = !!(meta.readonly);
-      const displayVal = isArray ? value.join(', ') : String(value);
-      const checked    = isBool && value ? 'checked' : '';
-
-      if (isReadonly) {
-        html += `
-          <div class="setting-card" style="opacity:0.85">
-            <div class="setting-top">
-              <div style="min-width:0; flex:1">
-                <div class="setting-label">${meta.label} <span style="font-size:10px;color:var(--text-muted);font-weight:400;margin-left:4px">🔒 Read-only</span></div>
-                ${meta.desc ? `<div class="setting-desc">${meta.desc}</div>` : ''}
-              </div>
-              <div style="font-size:20px;font-weight:800;color:var(--brand-light);flex-shrink:0;padding-left:12px">${displayVal}</div>
-            </div>
-          </div>
-        `;
-        continue;
-      }
-
-      html += `
-        <div class="setting-card">
-          <div class="setting-top">
-            <div style="min-width:0; flex:1">
-              <div class="setting-label">${meta.label}</div>
-              ${meta.desc ? `<div class="setting-desc">${meta.desc}</div>` : ''}
-            </div>
-            ${isBool ? `
-            <div class="toggle-wrap" style="flex-shrink:0">
-              <label class="toggle">
-                <input type="checkbox" data-setting="${key}" ${checked} onchange="updateSetting('${key}', this)">
-                <span class="toggle-track"></span>
-              </label>
-              <span class="toggle-label">${value ? 'Enabled' : 'Disabled'}</span>
-            </div>` : ''}
-          </div>
-          ${!isBool ? `
-          <div class="setting-controls">
-            <input type="text" class="setting-input" data-setting="${key}"
-                   value="${displayVal}" placeholder="${meta.label}">
-            <button class="btn-update" onclick="updateSetting('${key}', this)">Save</button>
-          </div>` : ''}
-        </div>
-      `;
-    }
-  }
-
-  elements.settingsContainer.innerHTML = html;
-}
-
-const READONLY_SETTINGS = new Set(['xp','wins','losses','draws']);
-async function updateSetting(key, element) {
-  if (READONLY_SETTINGS.has(key)) { showNotification('This stat is managed by the games system and cannot be edited.', 'error'); return; }
-  let value;
-
-  if (element.type === 'checkbox') {
-    value = element.checked;
-    const wrap = element.closest('.toggle-wrap');
-    if (wrap) {
-      const lbl = wrap.querySelector('.toggle-label');
-      if (lbl) lbl.textContent = value ? 'Enabled' : 'Disabled';
-    }
-  } else {
-    const input = element.previousElementSibling;
-    value = input ? input.value.trim() : '';
-  }
-
-  try {
-    const response = await fetch('/api/update-setting', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${currentSessionToken}`
-      },
-      body: JSON.stringify({ key, value })
-    });
-
-    if (response.ok) {
-      if (element.type !== 'checkbox') {
-        element.classList.add('saved');
-        element.textContent = '✓ Saved';
-        setTimeout(() => {
-          element.classList.remove('saved');
-          element.textContent = 'Save';
-        }, 2000);
-      } else {
-        showNotification(`${key} ${value ? 'enabled' : 'disabled'}`, 'success');
-      }
-    } else {
-      const err = await response.json().catch(() => ({}));
-      showNotification('Failed to save: ' + (err.error || 'Unknown error'), 'error');
-      if (element.type === 'checkbox') {
-        element.checked = !value;
-        const wrap = element.closest('.toggle-wrap');
-        if (wrap) {
-          const lbl = wrap.querySelector('.toggle-label');
-          if (lbl) lbl.textContent = !value ? 'Enabled' : 'Disabled';
-        }
-      }
-    }
-  } catch (error) {
-    showNotification('Error: ' + error.message, 'error');
-  }
-}
-
-function switchTab(tabName) {
-  const lbTab = document.getElementById('leaderboardTab');
-  elements.settingsTab.classList.add('hidden');
-  elements.gamesTab.classList.add('hidden');
-  if (lbTab) lbTab.classList.add('hidden');
-  document.querySelectorAll('.nav-tab').forEach(btn => btn.classList.remove('active'));
-  if (tabName === 'settings') {
-    elements.settingsTab.classList.remove('hidden');
-    document.querySelector('.nav-tab[onclick*="settings"]')?.classList.add('active');
-  } else if (tabName === 'games') {
-    elements.gamesTab.classList.remove('hidden');
-    document.querySelector('.nav-tab[onclick*="games"]')?.classList.add('active');
-  } else if (tabName === 'leaderboard') {
-    if (lbTab) lbTab.classList.remove('hidden');
-    document.querySelector('.nav-tab[onclick*="leaderboard"]')?.classList.add('active');
-  }
-}
-
-// ── Game State ──────────────────────────────────────────────────────────────
-let chatPollTs = 0;
-let isRecordingVoice = false;
-let mediaRecorder = null;
-let audioChunks = [];
-
-//─────────────────────────────────────────────────
-
-async function createGame(type, extraBody = {}) {
-  try {
-    currentGameType = type;
-    const response = await fetch(`/api/games/create-${type}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentSessionToken}` },
-      body: JSON.stringify(extraBody)
-    });
-    const data = await response.json();
-    if (!response.ok) { showNotification('Error: ' + data.error, 'error'); return; }
-    currentGameCode = data.gameCode;
-    gameCreatorPhone = currentSessionPhone;
-    gamePlayerSymbol = type === 'tictactoe' ? 'X' : null;
-    gameOpponentPhone = null;
-    showPendingGame(data.gameCode);
-  } catch (e) { showNotification('Error: ' + e.message, 'error'); }
-}
-
-function createTictactoeGame()  { createGame('tictactoe'); }
-function createRpsGame()        { createGame('rps'); }
-function createCoinGame()       { createGame('coin'); }
-function createConnectFourGame(){ createGame('connectfour'); }
-function createNumberGuessGame(){ createGame('numberguess'); }
-function createMpMemoryGame() { createGame('mp-memory'); }
-function createMpSnakeGame()  { createGame('mp-snake'); }
-async function createWordGuessGame() {
-  const word = prompt('Enter your secret word (3–8 letters):\nYour opponent will try to guess it!');
-  if (!word) return;
-  createGame('wordguess', { secretWord: word });
-}
-
-// ── Pending / Join / Board ──────────────────────────────────────────────────
-
-function showPendingGame(gameCode) {
-  elements.pendingGameCode.textContent = gameCode;
-  const header = document.getElementById('pendingHeader');
-  const NAMES = { tictactoe:'Tic Tac Toe', rps:'Rock Paper Scissors', coin:'Coin Flip',
-                  connectfour:'Connect Four', numberguess:'Number Guess', wordguess:'Word Guess',
-                  'mp-memory':'Multiplayer Memory', 'mp-snake':'Multiplayer Snake' };
-  if (header) header.textContent = `🎮 Pending — ${NAMES[currentGameType] || 'Game'}`;
-  elements.pendingGamesContainer.classList.remove('hidden');
-  elements.joinGameForm.classList.add('hidden');
-  elements.gameBoard.classList.add('hidden');
-  if (gamePollingInterval) clearInterval(gamePollingInterval);
-  gamePollingInterval = setInterval(checkForOpponent, 1500);
-  setTimeout(() => elements.pendingGamesContainer.scrollIntoView({ behavior:'smooth', block:'start' }), 80);
-}
-
-function showJoinGameForm() {
-  elements.pendingGamesContainer.classList.add('hidden');
-  elements.gameBoard.classList.add('hidden');
-  elements.joinGameForm.classList.remove('hidden');
-  elements.gameCodeInput.focus();
-}
-
-async function checkForOpponent() {
-  try {
-    const r = await fetch(`/api/games/${currentGameCode}`, { headers: { 'Authorization': `Bearer ${currentSessionToken}` } });
-    const game = await r.json();
-    if (game.status === 'active' || game.opponentPhone) {
-      clearInterval(gamePollingInterval); gamePollingInterval = null;
-      gameOpponentPhone = game.opponentPhone;
-      showGameBoard();
-    }
-  } catch {}
-}
-
-function copyGameCode() {
-  const code = elements.pendingGameCode.textContent;
-  navigator.clipboard.writeText(code).then(() => showNotification('Code copied!','success')).catch(() => {
-    const t = document.createElement('textarea'); t.value = code; document.body.appendChild(t);
-    t.select(); document.execCommand('copy'); document.body.removeChild(t);
-    showNotification('Code copied!','success');
-  });
-}
-
-async function cancelPendingGame() {
-  try {
-    await fetch(`/api/games/${currentGameCode}/cancel`, { method:'POST', headers:{ 'Authorization': `Bearer ${currentSessionToken}` }});
-    backToGames(); showNotification('Game cancelled','info');
-  } catch {}
-}
-
-async function joinGameWithCode() {
-  const gameCode = elements.gameCodeInput.value.trim().toUpperCase();
-  if (!gameCode) { showNotification('Enter a game code', 'error'); return; }
-  try {
-    const r = await fetch('/api/games/join', {
-      method:'POST',
-      headers:{ 'Content-Type':'application/json', 'Authorization': `Bearer ${currentSessionToken}` },
-      body: JSON.stringify({ gameCode })
-    });
-    const data = await r.json();
-    if (!r.ok) { showNotification('Error: ' + data.error, 'error'); return; }
-    currentGameCode = gameCode; currentGameType = data.game.type;
-    gameCreatorPhone = data.game.creatorPhone;
-    gameOpponentPhone = currentSessionPhone;
-    gamePlayerSymbol  = currentGameType === 'tictactoe' ? 'O' : null;
-    elements.joinGameForm.classList.add('hidden');
-    elements.gameCodeInput.value = '';
-    showGameBoard();
-  } catch (e) { showNotification('Error: ' + e.message, 'error'); }
-}
-
-async function showGameBoard() {
-  elements.pendingGamesContainer.classList.add('hidden');
-  elements.joinGameForm.classList.add('hidden');
-  elements.gameBoard.classList.remove('hidden');
-  const chatSection = document.getElementById('gameChat');
-  if (chatSection) chatSection.classList.remove('hidden');
-  chatPollTs = 0;
-  await updateGameBoard();
-  setTimeout(() => elements.gameBoard.scrollIntoView({ behavior:'smooth', block:'start' }), 80);
-  if (gamePollingInterval) clearInterval(gamePollingInterval);
-  gamePollingInterval = setInterval(updateGameBoard, 1500);
-}
-
-// ── Board Updat────────────────────────────────────────
-
-async function updateGameBoard() {
-  try {
-    const r = await fetch(`/api/games/${currentGameCode}`, { headers:{ 'Authorization': `Bearer ${currentSessionToken}` }});
-    const game = await r.json();
-
-    if (!gameCreatorPhone) gameCreatorPhone = game.creatorPhone;
-    if (!gameOpponentPhone && game.opponentPhone) gameOpponentPhone = game.opponentPhone;
-    if (!gamePlayerSymbol && game.type === 'tictactoe') {
-      gamePlayerSymbol = currentSessionPhone === game.creatorPhone ? 'X' : 'O';
-    }
-
-    const youAreCreator  = currentSessionPhone === game.creatorPhone;
-    const youAreOpponent = currentSessionPhone === game.opponentPhone;
-    const creatorLabel   = youAreCreator  ? 'You' : (game.creatorPhone  || 'Player 1');
-    const opponentLabel  = youAreOpponent ? 'You' : (game.opponentPhone || 'Player 2');
-
-    elements.board.style.display = 'none';
-
-    if (game.type === 'tictactoe') {
-      renderTictactoe(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'rps') {
-      renderRps(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'coin') {
-      renderCoin(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'connectfour') {
-      renderConnectFour(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'numberguess') {
-      renderNumberGuess(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'wordguess') {
-      renderWordGuess(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'mp-memory') {
-      renderMpMemory(game, youAreCreator, creatorLabel, opponentLabel);
-    } else if (game.type === 'mp-snake') {
-      renderMpSnake(game, youAreCreator, creatorLabel, opponentLabel);
-    }
-
-    renderChat(game, youAreCreator);
-
-    if (game.status === 'finished') {
-      clearInterval(gamePollingInterval); gamePollingInterval = null;
-    }
-  } catch (e) { console.error('updateGameBoard:', e); }
-}
-
-// ── Render helpers ──────────────────────────────────────────────────────────
-
-function statusBanner(icon, title, sub='') {
-  return `<div class="game-status waiting"><div style="text-align:center">
-    <div style="font-size:36px;margin-bottom:8px">${icon}</div>
+  `}function formatValue(value){if(typeof value==='boolean')return value?'Enabled':'Disabled';if(typeof value==='object')return JSON.stringify(value,null,2);return String(value)}function debounce(func,wait){let timeout;return function executedFunction(...args){const later=()=>{clearTimeout(timeout);func(...args)};clearTimeout(timeout);timeout=setTimeout(later,wait)}}function initAuthNavigation(){document.querySelectorAll('#authNav .nav-tab').forEach(btn=>{btn.addEventListener('click',(e)=>{const tab=e.currentTarget;document.querySelectorAll('#authNav .nav-tab').forEach(b=>b.classList.remove('active'));tab.classList.add('active');const mode=tab.dataset.mode;elements.loginForm.classList.toggle('hidden',mode!=='login');elements.registerForm.classList.toggle('hidden',mode!=='register');elements.restoreForm.classList.toggle('hidden',mode!=='restore')})})}async function requestAccessCode(){const phone=elements.loginPhone.value.trim();if(!phone){showAlert(elements.loginAlert,'Please enter a phone number','error');return}showAlert(elements.loginAlert,'Requesting access code...','info');try{const response=await fetch('/api/request-access-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone})});const data=await response.json();if(response.ok){showAlert(elements.loginAlert,'Access code sent. Check your WhatsApp message-yourself chat.','success');elements.accessCodeGroup.classList.remove('hidden');elements.verifyCodeBtn.classList.remove('hidden');currentSessionPhone=phone}else{showAlert(elements.loginAlert,data.error||'Failed to request access code','error')}}catch(error){showAlert(elements.loginAlert,'Error: '+error.message,'error')}}async function verifyAccessCode(){const code=elements.accessCode.value.trim();if(!code){showAlert(elements.loginAlert,'Please enter the access code','error');return}showAlert(elements.loginAlert,'Verifying code...','info');try{const response=await fetch('/api/verify-access-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:currentSessionPhone,code})});const data=await response.json();if(response.ok){currentSessionToken=data.token;localStorage.setItem('sessionToken',data.token);localStorage.setItem('sessionPhone',currentSessionPhone);loginSuccess()}else{showAlert(elements.loginAlert,data.error||'Invalid access code','error')}}catch(error){showAlert(elements.loginAlert,'Error: '+error.message,'error')}}async function registerSession(){const phone=elements.pairPhone.value.trim();const password=elements.masterPassword.value;if(!phone){showAlert(elements.registerAlert,'Please enter your phone number','error');return}if(!password){showAlert(elements.registerAlert,'Please enter the master password','error');return}showAlert(elements.registerAlert,'Verifying password and generating pairing code...','info');elements.pairCodeBox.classList.add('hidden');elements.pairCodeBox.textContent='';try{const registerRes=await fetch('/api/register-session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password,phone})});const data=await registerRes.json();if(!registerRes.ok){showAlert(elements.registerAlert,data.error||'Registration failed','error');return}showAlert(elements.registerAlert,data.message||'Session registered successfully!','success');if(data.pairingCode){elements.pairCodeBox.className='alert alert-info';elements.pairCodeBox.textContent=`Pairing Code: ${data.pairingCode}`;elements.pairCodeBox.classList.remove('hidden');startPairingCodePolling(phone,password);startPairingStatusPolling(phone,password)}elements.pairPhone.value='';elements.masterPassword.value=''}catch(error){showAlert(elements.registerAlert,'Error: '+error.message,'error')}}async function restoreSession(){const sessionId=elements.restoreSessionId.value.trim();const password=elements.restorePassword.value;if(!sessionId){showAlert(elements.restoreAlert,'Paste the complete backup Session ID.','error');return}if(!password){showAlert(elements.restoreAlert,'Enter the dashboard password.','error');return}showAlert(elements.restoreAlert,'Verifying password and restoring session...','info');try{const response=await fetch('/api/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId,password})});const data=await response.json();if(!response.ok){showAlert(elements.restoreAlert,data.message||'Session restore failed.','error');return}elements.restoreSessionId.value='';elements.restorePassword.value='';showAlert(elements.restoreAlert,`${data.message} Sign in with the session's phone number to manage it.`,'success')}catch(error){showAlert(elements.restoreAlert,'Unable to restore session: '+error.message,'error')}}function startPairingCodePolling(phone,password){if(!phone||!password)return;if(pairingPollInterval)clearInterval(pairingPollInterval);if(pairingPollTimeout)clearTimeout(pairingPollTimeout);const poll=async()=>{try{const response=await fetch('/api/pairing-code',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password})});if(response.status===404){stopPairingCodePolling();return}const data=await response.json();if(response.ok&&data.code){const currentText=elements.pairCodeBox.textContent||'';const nextText=`Pairing Code: ${data.code}`;if(currentText!==nextText){elements.pairCodeBox.className='alert alert-info';elements.pairCodeBox.textContent=nextText;elements.pairCodeBox.classList.remove('hidden')}}}catch{}};pairingPollInterval=setInterval(poll,5000);pairingPollTimeout=setTimeout(()=>stopPairingCodePolling(),2*60*1000);poll()}function stopPairingCodePolling(){if(pairingPollInterval)clearInterval(pairingPollInterval);if(pairingPollTimeout)clearTimeout(pairingPollTimeout);pairingPollInterval=null;pairingPollTimeout=null}function startPairingStatusPolling(phone,password){if(!phone||!password)return;if(pairingStatusInterval)clearInterval(pairingStatusInterval);if(pairingStatusTimeout)clearTimeout(pairingStatusTimeout);const poll=async()=>{try{const response=await fetch('/api/pairing-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone,password})});const data=await response.json();if(response.ok&&data.paired){showAlert(elements.registerAlert,'Pairing successful. You can now sign in.','success');stopPairingStatusPolling();stopPairingCodePolling();elements.pairCodeBox.classList.add('hidden');elements.pairCodeBox.textContent=''}}catch{}};pairingStatusInterval=setInterval(poll,3000);pairingStatusTimeout=setTimeout(()=>stopPairingStatusPolling(),2*60*1000);poll()}function stopPairingStatusPolling(){if(pairingStatusInterval)clearInterval(pairingStatusInterval);if(pairingStatusTimeout)clearTimeout(pairingStatusTimeout);pairingStatusInterval=null;pairingStatusTimeout=null}function loginSuccess(){document.getElementById('authCard').classList.add('hidden');elements.settingsDashboard.classList.remove('hidden');loadSettings();refreshBotStatus();if(statusRefreshInterval)clearInterval(statusRefreshInterval);statusRefreshInterval=setInterval(refreshBotStatus,20000)}async function loadSettings(){showLoading(elements.settingsContainer,'Loading settings...');try{const response=await fetch('/api/settings',{headers:{'Authorization':`Bearer ${currentSessionToken}`}});const data=await response.json();if(response.ok){displaySettings(data.settings||{},data.groups||[],data.schema||{})}else{logout()}}catch(error){console.error('Error loading settings:',error.message);showAlert(elements.loginAlert,'Failed to load settings','error')}}function displaySettings(settings,groups,schema){elements.sessionInfo.textContent=`Phone: ${currentSessionPhone}`;const categories={};for(const[key,meta]of Object.entries(schema.session||{})){const value=settings[key];if(value===undefined)continue;if(!categories[meta.category])categories[meta.category]=[];categories[meta.category].push({key,value,meta})}let html='<p class="settings-intro">Edit a value and save it here, or use the matching command in WhatsApp. Each setting includes accepted values and an example.</p>';for(const[cat,items]of Object.entries(categories)){html+=`<div class="settings-section-header">${escapeHtml(cat)}</div>`;for(const{key,value,meta}of items){html+=renderSettingCard(key,value,meta,false)}}elements.settingsContainer.innerHTML=html;renderGroupSettings(groups,schema.group||{})}function renderSettingCard(key,value,meta,isGroup,groupId=''){const safeKey=escapeHtml(key);const label=escapeHtml(meta.label||key);const description=meta.desc?`<div class="setting-desc">${escapeHtml(meta.desc)}</div>`:'';const helpText=meta.howToUse||(meta.type==='boolean'?'Turn on or off; changes save immediately.':'Enter a value and click Save to apply it.');const howToUse=`<div class="setting-howto"><strong>How to use:</strong> ${escapeHtml(helpText)}</div>`;const readOnly=meta.type==='readonly';const actionName=isGroup?'updateGroupSetting':'updateSetting';const action=`${actionName}('${safeKey}', this)`;const groupAttr=isGroup?`data-group-id="${escapeHtml(groupId)}"`:'';if(readOnly){return`<div class="setting-card" style="opacity:.82"><div class="setting-top"><div style="min-width:0;flex:1"><div class="setting-label">${label} <span style="font-size:10px;color:var(--text-muted);font-weight:400;margin-left:4px">Read-only</span></div>${description}</div><div class="setting-value">${escapeHtml(value)}</div></div></div>`}if(meta.type==='boolean'){return`<div class="setting-card" ${groupAttr}><div class="setting-top"><div style="min-width:0;flex:1"><div class="setting-label">${label}</div>${description}${howToUse}</div><div class="toggle-wrap" style="flex-shrink:0"><label class="toggle"><input type="checkbox" data-setting="${safeKey}" ${value?'checked':''} onchange="${action}"><span class="toggle-track"></span></label><span class="toggle-label">${value?'Enabled':'Disabled'}</span></div></div></div>`}const displayValue=Array.isArray(value)?value.join(', '):String(value??'');let control;if(meta.type==='enum'){control=`<select class="setting-select" data-setting="${safeKey}">${(meta.options||[]).map(option=>`<option value="${escapeHtml(option)}" ${String(value)===option?'selected':''}>${escapeHtml((meta.optionLabels&&meta.optionLabels[option])||option)}</option>`).join('')}</select>`}else if(meta.type==='longtext'){control=`<textarea class="setting-textarea" data-setting="${safeKey}" maxlength="500" placeholder="${label}">${escapeHtml(displayValue)}</textarea>`}else{const inputType=meta.type==='integer'?'number':'text';const bounds=meta.type==='integer'?`min="${meta.min??''}" max="${meta.max??''}" step="1"`:'';control=`<input type="${inputType}" class="setting-input" data-setting="${safeKey}" value="${escapeHtml(displayValue)}" placeholder="${label}" ${bounds}>`}return`<div class="setting-card" ${groupAttr}><div class="setting-top"><div style="min-width:0;flex:1"><div class="setting-label">${label}</div>${description}${howToUse}</div></div><div class="setting-controls">${control}<button class="btn-update" onclick="${action}">Save</button></div></div>`}function renderGroupSettings(groups,groupSchema){if(!elements.groupSettingsContainer)return;if(!groups.length){elements.groupSettingsContainer.innerHTML='<div class="empty-groups">No joined groups were found for this session. Add the bot to a group and refresh this page to manage group settings.</div>';return}elements.groupSettingsContainer.innerHTML=groups.map((group)=>{const sections={};for(const[key,meta]of Object.entries(groupSchema)){if(!sections[meta.category])sections[meta.category]=[];sections[meta.category].push(renderSettingCard(key,group.settings?.[key],meta,true,group.id))}const contents=Object.entries(sections).map(([category,cards])=>`<div class="settings-section-header">${escapeHtml(category)}</div>${cards.join('')}`).join('');return`<details class="group-settings-card" data-group-id="${escapeHtml(group.id)}"><summary><span class="group-name">${escapeHtml(group.name||'WhatsApp group')}</span><span class="group-id">${escapeHtml(group.id)}</span></summary><div class="group-settings-body"><div class="group-settings-grid">${contents}</div></div></details>`}).join('')}async function refreshBotStatus(){if(!currentSessionToken||!elements.statusState)return;try{const response=await fetch('/api/status',{headers:{'Authorization':`Bearer ${currentSessionToken}`}});if(!response.ok)return;const data=await response.json();const state=String(data.state||'unknown');elements.statusState.textContent=state.charAt(0).toUpperCase()+state.slice(1);elements.statusDot.className=`status-dot ${state}`;elements.statusCheckedAt.textContent=`v${data.version||'—'} · Updated ${new Date(data.checkedAt).toLocaleTimeString()}`;elements.statusMetrics.innerHTML=`<span>Uptime <strong>${escapeHtml(formatStatusDuration(data.uptimeSeconds))}</strong></span>`+`<span>Heap <strong>${escapeHtml(formatBytes(data.memory?.heapUsed))}</strong></span>`+`<span>Memory <strong>${escapeHtml(formatBytes(data.memory?.rss))}</strong></span>`}catch(error){elements.statusCheckedAt.textContent='Unable to refresh status'}}function formatStatusDuration(seconds){const value=Math.max(0,Number(seconds)||0);const days=Math.floor(value/86400);const hours=Math.floor((value%86400)/3600);const minutes=Math.floor((value%3600)/60);return[days&&`${days}d`,hours&&`${hours}h`,`${minutes}m`].filter(Boolean).join(' ')}function formatBytes(bytes){const value=Number(bytes)||0;if(value<1024)return`${value} B`;const units=['KB','MB','GB','TB'];const index=Math.min(Math.floor(Math.log(value)/Math.log(1024))-1,units.length-1);return`${(value/(1024**(index+1))).toFixed(1)} ${units[index]}`}const READONLY_SETTINGS=new Set(['xp','wins','losses','draws']);async function updateSetting(key,element){if(READONLY_SETTINGS.has(key)){showNotification('This stat is managed by the games system and cannot be edited.','error');return}let value;if(element.type==='checkbox'){value=element.checked;const wrap=element.closest('.toggle-wrap');if(wrap){const lbl=wrap.querySelector('.toggle-label');if(lbl)lbl.textContent=value?'Enabled':'Disabled'}}else{const input=element.matches('input,select,textarea')?element:element.previousElementSibling;value=input?input.value.trim():''}try{const response=await fetch('/api/update-setting',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify({key,value})});if(response.ok){if(element.type!=='checkbox'){element.classList.add('saved');element.textContent='Saved';setTimeout(()=>{element.classList.remove('saved');element.textContent='Save'},2000)}else{showNotification(`${key} ${value?'enabled':'disabled'}`,'success')}}else{const err=await response.json().catch(()=>({}));showNotification('Failed to save: '+(err.error||'Unknown error'),'error');if(element.type==='checkbox'){element.checked=!value;const wrap=element.closest('.toggle-wrap');if(wrap){const lbl=wrap.querySelector('.toggle-label');if(lbl)lbl.textContent=!value?'Enabled':'Disabled'}}}}catch(error){showNotification('Error: '+error.message,'error')}}async function updateGroupSetting(key,element){const card=element.closest('[data-group-id]');const groupId=card?.dataset.groupId;if(!groupId)return;const isCheckbox=element.type==='checkbox';const value=isCheckbox?element.checked:(element.matches('input,select,textarea')?element.value.trim():element.previousElementSibling?.value.trim());if(value===undefined)return;try{const response=await fetch('/api/update-group-setting',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify({groupId,key,value})});if(response.ok){if(isCheckbox){const label=element.closest('.toggle-wrap')?.querySelector('.toggle-label');if(label)label.textContent=value?'Enabled':'Disabled';showNotification(`${key} ${value?'enabled':'disabled'} for this group`,'success')}else{element.textContent='Saved';element.classList.add('saved');setTimeout(()=>{element.textContent='Save';element.classList.remove('saved')},1800)}}else{const result=await response.json().catch(()=>({}));showNotification(result.error||'Could not save group setting','error');if(isCheckbox){element.checked=!value;const label=element.closest('.toggle-wrap')?.querySelector('.toggle-label');if(label)label.textContent=!value?'Enabled':'Disabled'}}}catch(error){showNotification('Error: '+error.message,'error');if(isCheckbox)element.checked=!value}}function switchTab(tabName){const lbTab=document.getElementById('leaderboardTab');const accountTab=document.getElementById('accountTab');elements.settingsTab.classList.add('hidden');elements.gamesTab.classList.add('hidden');if(lbTab)lbTab.classList.add('hidden');if(accountTab)accountTab.classList.add('hidden');document.querySelectorAll('.nav-tab').forEach(btn=>btn.classList.remove('active'));if(tabName==='settings'){elements.settingsTab.classList.remove('hidden');document.querySelector('.nav-tab[onclick*="settings"]')?.classList.add('active')}else if(tabName==='games'){elements.gamesTab.classList.remove('hidden');document.querySelector('.nav-tab[onclick*="games"]')?.classList.add('active')}else if(tabName==='leaderboard'){if(lbTab)lbTab.classList.remove('hidden');document.querySelector('.nav-tab[onclick*="leaderboard"]')?.classList.add('active')}else if(tabName==='account'){if(accountTab)accountTab.classList.remove('hidden');document.querySelector('.nav-tab[onclick*="account"]')?.classList.add('active')}}let chatPollTs=0;let isRecordingVoice=false;let mediaRecorder=null;let audioChunks=[];async function createGame(type,extraBody={}){try{currentGameType=type;const response=await fetch(`/api/games/create-${type}`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify(extraBody)});const data=await response.json();if(!response.ok){showNotification('Error: '+data.error,'error');return}currentGameCode=data.gameCode;gameCreatorPhone=currentSessionPhone;gamePlayerSymbol=type==='tictactoe'?'X':null;gameOpponentPhone=null;showPendingGame(data.gameCode)}catch(e){showNotification('Error: '+e.message,'error')}}function createTictactoeGame(){createGame('tictactoe')}function createRpsGame(){createGame('rps')}function createCoinGame(){createGame('coin')}function createConnectFourGame(){createGame('connectfour')}function createNumberGuessGame(){createGame('numberguess')}function createMpMemoryGame(){createGame('mp-memory')}function createMpSnakeGame(){createGame('mp-snake')}async function createWordGuessGame(){const word=prompt('Enter your secret word (3–8 letters):\nYour opponent will try to guess it!');if(!word)return;createGame('wordguess',{secretWord:word})}function showPendingGame(gameCode){elements.pendingGameCode.textContent=gameCode;const header=document.getElementById('pendingHeader');const NAMES={tictactoe:'Tic Tac Toe',rps:'Rock Paper Scissors',coin:'Coin Flip',connectfour:'Connect Four',numberguess:'Number Guess',wordguess:'Word Guess','mp-memory':'Multiplayer Memory','mp-snake':'Multiplayer Snake'};if(header)header.textContent=`Pending — ${NAMES[currentGameType]||'Game'}`;elements.pendingGamesContainer.classList.remove('hidden');elements.joinGameForm.classList.add('hidden');elements.gameBoard.classList.add('hidden');if(gamePollingInterval)clearInterval(gamePollingInterval);gamePollingInterval=setInterval(checkForOpponent,1500);setTimeout(()=>elements.pendingGamesContainer.scrollIntoView({behavior:'smooth',block:'start'}),80)}function showJoinGameForm(){elements.pendingGamesContainer.classList.add('hidden');elements.gameBoard.classList.add('hidden');elements.joinGameForm.classList.remove('hidden');elements.gameCodeInput.focus()}async function checkForOpponent(){try{const r=await fetch(`/api/games/${currentGameCode}`,{headers:{'Authorization':`Bearer ${currentSessionToken}`}});const game=await r.json();if(game.status==='active'||game.opponentPhone){clearInterval(gamePollingInterval);gamePollingInterval=null;gameOpponentPhone=game.opponentPhone;showGameBoard()}}catch{}}function copyGameCode(){const code=elements.pendingGameCode.textContent;navigator.clipboard.writeText(code).then(()=>showNotification('Code copied!','success')).catch(()=>{const t=document.createElement('textarea');t.value=code;document.body.appendChild(t);t.select();document.execCommand('copy');document.body.removeChild(t);showNotification('Code copied!','success')})}async function cancelPendingGame(){try{await fetch(`/api/games/${currentGameCode}/cancel`,{method:'POST',headers:{'Authorization':`Bearer ${currentSessionToken}`}});backToGames();showNotification('Game cancelled','info')}catch{}}async function joinGameWithCode(){const gameCode=elements.gameCodeInput.value.trim().toUpperCase();if(!gameCode){showNotification('Enter a game code','error');return}try{const r=await fetch('/api/games/join',{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify({gameCode})});const data=await r.json();if(!r.ok){showNotification('Error: '+data.error,'error');return}currentGameCode=gameCode;currentGameType=data.game.type;gameCreatorPhone=data.game.creatorPhone;gameOpponentPhone=currentSessionPhone;gamePlayerSymbol=currentGameType==='tictactoe'?'O':null;elements.joinGameForm.classList.add('hidden');elements.gameCodeInput.value='';showGameBoard()}catch(e){showNotification('Error: '+e.message,'error')}}async function showGameBoard(){elements.pendingGamesContainer.classList.add('hidden');elements.joinGameForm.classList.add('hidden');elements.gameBoard.classList.remove('hidden');const chatSection=document.getElementById('gameChat');if(chatSection)chatSection.classList.remove('hidden');chatPollTs=0;await updateGameBoard();setTimeout(()=>elements.gameBoard.scrollIntoView({behavior:'smooth',block:'start'}),80);if(gamePollingInterval)clearInterval(gamePollingInterval);gamePollingInterval=setInterval(updateGameBoard,1500)}async function updateGameBoard(){try{const r=await fetch(`/api/games/${currentGameCode}`,{headers:{'Authorization':`Bearer ${currentSessionToken}`}});const game=await r.json();if(!gameCreatorPhone)gameCreatorPhone=game.creatorPhone;if(!gameOpponentPhone&&game.opponentPhone)gameOpponentPhone=game.opponentPhone;if(!gamePlayerSymbol&&game.type==='tictactoe'){gamePlayerSymbol=currentSessionPhone===game.creatorPhone?'X':'O'}const youAreCreator=currentSessionPhone===game.creatorPhone;const youAreOpponent=currentSessionPhone===game.opponentPhone;const creatorLabel=youAreCreator?'You':(game.creatorPhone||'Player 1');const opponentLabel=youAreOpponent?'You':(game.opponentPhone||'Player 2');elements.board.style.display='none';if(game.type==='tictactoe'){renderTictactoe(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='rps'){renderRps(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='coin'){renderCoin(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='connectfour'){renderConnectFour(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='numberguess'){renderNumberGuess(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='wordguess'){renderWordGuess(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='mp-memory'){renderMpMemory(game,youAreCreator,creatorLabel,opponentLabel)}else if(game.type==='mp-snake'){renderMpSnake(game,youAreCreator,creatorLabel,opponentLabel)}renderChat(game,youAreCreator);if(game.status==='finished'){clearInterval(gamePollingInterval);gamePollingInterval=null}}catch(e){console.error('updateGameBoard:',e.message)}}function statusBanner(title,sub=''){return`<div class="game-status waiting"><div style="text-align:center">
     <h3 style="margin:0 0 4px">${title}</h3>
-    ${sub ? `<p style="color:var(--text-muted);margin:0;font-size:13px">${sub}</p>` : ''}
-  </div></div>`;
-}
-
-function resultBanner(game, youAreCreator, extraHtml='') {
-  const isWinner = (game.winner === 'creator' && youAreCreator) ||
-                   (game.winner === 'opponent' && !youAreCreator) ||
-                   (game.winner === 'X' && youAreCreator) ||
-                   (game.winner === 'O' && !youAreCreator);
-  const cls = game.winner === 'draw' ? 'draw' : isWinner ? 'win' : 'lose';
-  const msg = game.winner === 'draw' ? '🤝 Draw!' : isWinner ? '🎉 You Win! +60 XP' : '😞 You Lose — +15 XP';
-  return `<div class="game-status finished ${cls}">
+    ${sub?`<p style="color:var(--text-muted);margin:0;font-size:13px">${sub}</p>`:''}
+  </div></div>`}function resultBanner(game,youAreCreator,extraHtml=''){const isWinner=(game.winner==='creator'&&youAreCreator)||(game.winner==='opponent'&&!youAreCreator)||(game.winner==='X'&&youAreCreator)||(game.winner==='O'&&!youAreCreator);const cls=game.winner==='draw'?'draw':isWinner?'win':'lose';const msg=game.winner==='draw'?'Draw':isWinner?'You win — +60 XP':'You lose — +15 XP';return`<div class="game-status finished ${cls}">
     <div class="result-message"><h2>${msg}</h2></div>
     ${extraHtml}
-  </div>`;
-}
-
-// ── Tic Tac Toe ─────────────────────────────────────────────────────────────
-
-function renderTictactoe(game, youAreCreator, creatorLabel, opponentLabel) {
-  const isYourTurn = (gamePlayerSymbol === 'X' && game.currentTurn === 'X') ||
-                     (gamePlayerSymbol === 'O' && game.currentTurn === 'O');
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('⭕', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    info = `<div class="game-status active">
+  </div>`}function renderTictactoe(game,youAreCreator,creatorLabel,opponentLabel){const isYourTurn=(gamePlayerSymbol==='X'&&game.currentTurn==='X')||(gamePlayerSymbol==='O'&&game.currentTurn==='O');let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){info=`<div class="game-status active">
       <div class="players">
         <div class="player ${game.currentTurn==='X'?'active':''} ${game.winner==='X'?'winner':''}">
-          <span class="symbol">❌</span><span class="name">${creatorLabel}</span>
+          <span class="symbol">X</span><span class="name">${creatorLabel}</span>
         </div>
         <div class="vs">VS</div>
         <div class="player ${game.currentTurn==='O'?'active':''} ${game.winner==='O'?'winner':''}">
-          <span class="symbol">⭕</span><span class="name">${opponentLabel}</span>
+          <span class="symbol">O</span><span class="name">${opponentLabel}</span>
         </div>
       </div>
       <div class="turn-message ${isYourTurn?'your-turn':'opponent-turn'}">
-        ${isYourTurn ? '🎯 Your Turn!' : "⏳ Opponent's Turn"}
+        ${isYourTurn?'Your turn':"Opponent's turn"}
       </div>
-    </div>`;
-  } else {
-    const wonSym = game.winner === 'draw' ? null : game.winner;
-    info = resultBanner(game, youAreCreator, `
+    </div>`}else{const wonSym=game.winner==='draw'?null:game.winner;info=resultBanner(game,youAreCreator,`
       <div class="players" style="margin-top:12px">
-        <div class="player ${game.winner==='X'?'winner':''}"><span class="symbol">❌</span><span class="name">${creatorLabel}</span></div>
+        <div class="player ${game.winner==='X'?'winner':''}"><span class="symbol">X</span><span class="name">${creatorLabel}</span></div>
         <div class="vs">VS</div>
-        <div class="player ${game.winner==='O'?'winner':''}"><span class="symbol">⭕</span><span class="name">${opponentLabel}</span></div>
-      </div>`);
-  }
-
-  elements.gameInfo.innerHTML = info;
-
-  // Draw board
-  const boardDiv = elements.board;
-  boardDiv.style.display = 'grid';
-  boardDiv.innerHTML = '';
-  for (let i = 0; i < 9; i++) {
-    const cell = document.createElement('div');
-    cell.className = 'game-cell' + (game.board[i] === 'X' ? ' x' : game.board[i] === 'O' ? ' o' : '');
-    cell.textContent = game.board[i] || '';
-    if (!game.board[i] && game.status === 'active' && isYourTurn) {
-      cell.classList.add('clickable');
-      cell.onclick = () => submitMove({ position: i });
-    }
-    boardDiv.appendChild(cell);
-  }
-}
-
-// ── Rock Paper Scissors ─────────────────────────────────────────────────────
-
-function renderRps(game, youAreCreator, creatorLabel, opponentLabel) {
-  const yourChosen   = youAreCreator ? game.creatorChosen  : game.opponentChosen;
-  const theirChosen  = youAreCreator ? game.opponentChosen : game.creatorChosen;
-  const yourChoice   = youAreCreator ? game.creatorChoice  : game.opponentChoice;
-  const theirChoice  = youAreCreator ? game.opponentChoice : game.creatorChoice;
-  const ICONS = { rock:'🪨', paper:'📄', scissors:'✂️' };
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🪨📄✂️', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const choiceBtns = !yourChosen ? `
+        <div class="player ${game.winner==='O'?'winner':''}"><span class="symbol">O</span><span class="name">${opponentLabel}</span></div>
+      </div>`)}elements.gameInfo.innerHTML=info;const boardDiv=elements.board;boardDiv.style.display='grid';boardDiv.innerHTML='';for(let i=0;i<9;i++){const cell=document.createElement('div');cell.className='game-cell'+(game.board[i]==='X'?' x':game.board[i]==='O'?' o':'');cell.textContent=game.board[i]||'';if(!game.board[i]&&game.status==='active'&&isYourTurn){cell.classList.add('clickable');cell.onclick=()=>submitMove({position:i})}boardDiv.appendChild(cell)}}function renderRps(game,youAreCreator,creatorLabel,opponentLabel){const yourChosen=youAreCreator?game.creatorChosen:game.opponentChosen;const theirChosen=youAreCreator?game.opponentChosen:game.creatorChosen;const yourChoice=youAreCreator?game.creatorChoice:game.opponentChoice;const theirChoice=youAreCreator?game.opponentChoice:game.creatorChoice;const ICONS={rock:'Rock',paper:'Paper',scissors:'Scissors'};let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){const choiceBtns=!yourChosen?`
       <div class="rps-choices">
-        <button class="rps-btn" onclick="submitMove({choice:'rock'})">🪨<span>Rock</span></button>
-        <button class="rps-btn" onclick="submitMove({choice:'paper'})">📄<span>Paper</span></button>
-        <button class="rps-btn" onclick="submitMove({choice:'scissors'})">✂️<span>Scissors</span></button>
-      </div>` : '';
-
-    info = `<div class="game-status active">
+        <button class="rps-btn" onclick="submitMove({choice:'rock'})"><span>Rock</span></button>
+        <button class="rps-btn" onclick="submitMove({choice:'paper'})"><span>Paper</span></button>
+        <button class="rps-btn" onclick="submitMove({choice:'scissors'})"><span>Scissors</span></button>
+      </div>`:'';info=`<div class="game-status active">
       <div class="rps-status-row">
         <div class="rps-player-status ${yourChosen?'done':'pending'}">
-          <span class="rps-status-icon">${yourChosen?'✅':'⌛'}</span>
-          <span class="rps-status-name">You — ${yourChosen ? 'Ready!' : 'Choose…'}</span>
-          ${yourChosen ? `<span class="rps-locked">${ICONS[yourChoice]} Locked</span>` : ''}
+          <span class="rps-status-icon">${yourChosen?'Ready':'Waiting'}</span>
+          <span class="rps-status-name">You — ${yourChosen?'Ready!':'Choose…'}</span>
+          ${yourChosen?`<span class="rps-locked">${ICONS[yourChoice]} Locked</span>`:''}
         </div>
         <div class="vs">VS</div>
         <div class="rps-player-status ${theirChosen?'done':'pending'}">
-          <span class="rps-status-icon">${theirChosen?'✅':'⌛'}</span>
-          <span class="rps-status-name">${youAreCreator?opponentLabel:creatorLabel} — ${theirChosen ? 'Ready!' : 'Choosing…'}</span>
+          <span class="rps-status-icon">${theirChosen?'Ready':'Waiting'}</span>
+          <span class="rps-status-name">${youAreCreator?opponentLabel:creatorLabel} — ${theirChosen?'Ready!':'Choosing…'}</span>
         </div>
       </div>
       ${choiceBtns}
-    </div>`;
-  } else {
-    const youWin = (game.winner === 'creator' && youAreCreator) || (game.winner === 'opponent' && !youAreCreator);
-    info = resultBanner(game, youAreCreator, `
+    </div>`}else{const youWin=(game.winner==='creator'&&youAreCreator)||(game.winner==='opponent'&&!youAreCreator);info=resultBanner(game,youAreCreator,`
       <div class="rps-reveal">
         <div class="rps-reveal-player">
-          <div class="rps-big-icon">${ICONS[youAreCreator ? game.creatorChoice : game.opponentChoice] || '❓'}</div>
-          <div>You: ${(youAreCreator ? game.creatorChoice : game.opponentChoice) || 'N/A'}</div>
+          <div class="rps-big-icon">${ICONS[youAreCreator?game.creatorChoice:game.opponentChoice]||'—'}</div>
+          <div>You: ${(youAreCreator?game.creatorChoice:game.opponentChoice)||'N/A'}</div>
         </div>
         <div class="vs" style="font-size:24px">VS</div>
         <div class="rps-reveal-player">
-          <div class="rps-big-icon">${ICONS[youAreCreator ? game.opponentChoice : game.creatorChoice] || '❓'}</div>
-          <div>Them: ${(youAreCreator ? game.opponentChoice : game.creatorChoice) || 'N/A'}</div>
+          <div class="rps-big-icon">${ICONS[youAreCreator?game.opponentChoice:game.creatorChoice]||'—'}</div>
+          <div>Them: ${(youAreCreator?game.opponentChoice:game.creatorChoice)||'N/A'}</div>
         </div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-}
-
-// ── Coin Flip ───────────────────────────────────────────────────────────────
-
-function renderCoin(game, youAreCreator, creatorLabel, opponentLabel) {
-  const yourChoice  = youAreCreator ? game.creatorChoice  : game.opponentChoice;
-  const theirChoice = youAreCreator ? game.opponentChoice : game.creatorChoice;
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🪙', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const pickBtns = !yourChoice ? `
+      </div>`)}elements.gameInfo.innerHTML=info}function renderCoin(game,youAreCreator,creatorLabel,opponentLabel){const yourChoice=youAreCreator?game.creatorChoice:game.opponentChoice;const theirChoice=youAreCreator?game.opponentChoice:game.creatorChoice;let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){const pickBtns=!yourChoice?`
       <div class="rps-choices">
-        <button class="rps-btn" onclick="submitMove({choice:'heads'})">🟡<span>Heads</span></button>
-        <button class="rps-btn" onclick="submitMove({choice:'tails'})">⚫<span>Tails</span></button>
-      </div>` : '';
-
-    info = `<div class="game-status active">
+        <button class="rps-btn" onclick="submitMove({choice:'heads'})"><span>Heads</span></button>
+        <button class="rps-btn" onclick="submitMove({choice:'tails'})"><span>Tails</span></button>
+      </div>`:'';info=`<div class="game-status active">
       <p style="text-align:center;color:var(--text-muted);font-size:13px;margin-bottom:14px">
         Both players pick a side — then the bot flips the coin. Whoever matches wins!
       </p>
       <div class="rps-status-row">
         <div class="rps-player-status ${yourChoice?'done':'pending'}">
-          <span class="rps-status-icon">${yourChoice?'✅':'⌛'}</span>
-          <span class="rps-status-name">You — ${yourChoice ? '🔒 Locked' : 'Pick…'}</span>
+          <span class="rps-status-icon">${yourChoice?'Ready':'Waiting'}</span>
+          <span class="rps-status-name">You — ${yourChoice?'Locked':'Choose a side'}</span>
         </div>
         <div class="vs">VS</div>
         <div class="rps-player-status ${theirChoice?'done':'pending'}">
-          <span class="rps-status-icon">${theirChoice?'✅':'⌛'}</span>
-          <span class="rps-status-name">${youAreCreator?opponentLabel:creatorLabel} — ${theirChoice?'🔒 Locked':'Picking…'}</span>
+          <span class="rps-status-icon">${theirChoice?'Ready':'Waiting'}</span>
+          <span class="rps-status-name">${youAreCreator?opponentLabel:creatorLabel} — ${theirChoice?'Locked':'Choosing'}</span>
         </div>
       </div>
       ${pickBtns}
-    </div>`;
-  } else {
-    info = resultBanner(game, youAreCreator, `
+    </div>`}else{info=resultBanner(game,youAreCreator,`
       <div class="coin-result-row">
-        <div class="coin-result-cell"><div class="coin-big">🟡</div><strong>Coin Flipped</strong><span class="coin-landed">${game.coinResult || '?'}</span></div>
-        <div class="coin-result-cell"><strong>You picked</strong><span>${yourChoice || 'N/A'}</span></div>
-        <div class="coin-result-cell"><strong>They picked</strong><span>${theirChoice || 'N/A'}</span></div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-}
-
-// ── Connect Four ────────────────────────────────────────────────────────────
-
-function renderConnectFour(game, youAreCreator, creatorLabel, opponentLabel) {
-  const isYourTurn = game.currentTurn === (youAreCreator ? 'creator' : 'opponent');
-  const yourPiece  = youAreCreator ? '🔴' : '🟡';
-  const theirPiece = youAreCreator ? '🟡' : '🔴';
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🔴🟡', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    info = `<div class="game-status active">
+        <div class="coin-result-cell"><strong>Coin flipped</strong><span class="coin-landed">${game.coinResult||'?'}</span></div>
+        <div class="coin-result-cell"><strong>You picked</strong><span>${yourChoice||'N/A'}</span></div>
+        <div class="coin-result-cell"><strong>They picked</strong><span>${theirChoice||'N/A'}</span></div>
+      </div>`)}elements.gameInfo.innerHTML=info}function renderConnectFour(game,youAreCreator,creatorLabel,opponentLabel){const isYourTurn=game.currentTurn===(youAreCreator?'creator':'opponent');const yourPiece=youAreCreator?'R':'Y';const theirPiece=youAreCreator?'Y':'R';let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){info=`<div class="game-status active">
       <div class="players">
         <div class="player ${game.currentTurn==='creator'?'active':''} ${game.winner==='creator'?'winner':''}">
-          <span class="symbol">🔴</span><span class="name">${creatorLabel}</span>
+          <span class="symbol">R</span><span class="name">${creatorLabel}</span>
         </div>
         <div class="vs">VS</div>
         <div class="player ${game.currentTurn==='opponent'?'active':''} ${game.winner==='opponent'?'winner':''}">
-          <span class="symbol">🟡</span><span class="name">${opponentLabel}</span>
+          <span class="symbol">Y</span><span class="name">${opponentLabel}</span>
         </div>
       </div>
       <div class="turn-message ${isYourTurn?'your-turn':'opponent-turn'}">
-        ${isYourTurn ? `${yourPiece} Your Turn` : `${theirPiece} Opponent's Turn`}
+        ${isYourTurn?`${yourPiece} Your Turn`:`${theirPiece} Opponent's Turn`}
       </div>
-    </div>`;
-  } else {
-    info = resultBanner(game, youAreCreator, `
+    </div>`}else{info=resultBanner(game,youAreCreator,`
       <div class="players" style="margin-top:12px">
-        <div class="player ${game.winner==='creator'?'winner':''}"><span class="symbol">🔴</span><span class="name">${creatorLabel}</span></div>
+        <div class="player ${game.winner==='creator'?'winner':''}"><span class="symbol">R</span><span class="name">${creatorLabel}</span></div>
         <div class="vs">VS</div>
-        <div class="player ${game.winner==='opponent'?'winner':''}"><span class="symbol">🟡</span><span class="name">${opponentLabel}</span></div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-
-  // Draw Connect Four board (render rows top-to-bottom, row 5 = top visually)
-  const boardDiv = elements.board;
-  boardDiv.innerHTML = '';
-  boardDiv.className = 'c4-board';
-  boardDiv.style.display = 'block';
-
-  // Column drop buttons
-  if (game.status === 'active' && isYourTurn) {
-    const colBtns = document.createElement('div');
-    colBtns.className = 'c4-col-btns';
-    for (let c = 0; c < 7; c++) {
-      const btn = document.createElement('button');
-      btn.className = 'c4-drop-btn';
-      btn.textContent = '↓';
-      btn.onclick = () => submitMove({ col: c });
-      colBtns.appendChild(btn);
-    }
-    boardDiv.appendChild(colBtns);
-  }
-
-  const grid = document.createElement('div');
-  grid.className = 'c4-grid';
-  for (let r = 5; r >= 0; r--) {
-    for (let c = 0; c < 7; c++) {
-      const cell = document.createElement('div');
-      const piece = game.board[r][c];
-      cell.className = 'c4-cell' + (piece === 'R' ? ' c4-red' : piece === 'Y' ? ' c4-yellow' : '');
-      grid.appendChild(cell);
-    }
-  }
-  boardDiv.appendChild(grid);
-}
-
-// ── Number Guess ────────────────────────────────────────────────────────────
-
-function renderNumberGuess(game, youAreCreator, creatorLabel, opponentLabel) {
-  // Don't blow away the input while the user is typing
-  const _ngFocused = document.activeElement?.id === 'ngInput';
-  if (_ngFocused && game.status === 'active' && (youAreCreator ? game.creatorGuess : game.opponentGuess) === null) return;
-  const yourGuess  = youAreCreator ? game.creatorGuess : game.opponentGuess;
-  const theirGuess = youAreCreator ? game.opponentGuess : game.creatorGuess;
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🔢', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const guessFrm = yourGuess === null ? `
+        <div class="player ${game.winner==='opponent'?'winner':''}"><span class="symbol">Y</span><span class="name">${opponentLabel}</span></div>
+      </div>`)}elements.gameInfo.innerHTML=info;const boardDiv=elements.board;boardDiv.innerHTML='';boardDiv.className='c4-board';boardDiv.style.display='block';if(game.status==='active'&&isYourTurn){const colBtns=document.createElement('div');colBtns.className='c4-col-btns';for(let c=0;c<7;c++){const btn=document.createElement('button');btn.className='c4-drop-btn';btn.textContent='↓';btn.onclick=()=>submitMove({col:c});colBtns.appendChild(btn)}boardDiv.appendChild(colBtns)}const grid=document.createElement('div');grid.className='c4-grid';for(let r=5;r>=0;r--){for(let c=0;c<7;c++){const cell=document.createElement('div');const piece=game.board[r][c];cell.className='c4-cell'+(piece==='R'?' c4-red':piece==='Y'?' c4-yellow':'');grid.appendChild(cell)}}boardDiv.appendChild(grid)}function renderNumberGuess(game,youAreCreator,creatorLabel,opponentLabel){const _ngFocused=document.activeElement?.id==='ngInput';if(_ngFocused&&game.status==='active'&&(youAreCreator?game.creatorGuess:game.opponentGuess)===null)return;const yourGuess=youAreCreator?game.creatorGuess:game.opponentGuess;const theirGuess=youAreCreator?game.opponentGuess:game.creatorGuess;let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){const guessFrm=yourGuess===null?`
       <div class="ng-form">
         <p style="color:var(--text-muted);font-size:13px;margin-bottom:12px">
           Guess a number 1–100. The bot has a secret target — closest guess wins!
@@ -923,389 +109,180 @@ function renderNumberGuess(game, youAreCreator, creatorLabel, opponentLabel) {
           <input type="number" id="ngInput" class="form-input" style="max-width:120px" min="1" max="100" placeholder="1–100">
           <button class="btn btn-primary" onclick="submitMove({guess:parseInt(document.getElementById('ngInput').value)})">Lock In</button>
         </div>
-      </div>` : `<p style="text-align:center;color:var(--brand-light);margin-top:12px">🔒 Your guess is locked in!</p>`;
-
-    info = `<div class="game-status active">
+      </div>`:`<p style="text-align:center;color:var(--brand-light);margin-top:12px">Your guess is locked in.</p>`;info=`<div class="game-status active">
       <div class="rps-status-row">
         <div class="rps-player-status ${yourGuess!==null?'done':'pending'}">
-          <span class="rps-status-icon">${yourGuess!==null?'✅':'⌛'}</span>
+          <span class="rps-status-icon">${yourGuess!==null?'Submitted':'Waiting'}</span>
           <span class="rps-status-name">You — ${yourGuess!==null?'Locked':'Guessing…'}</span>
         </div>
         <div class="vs">VS</div>
         <div class="rps-player-status ${theirGuess!==null?'done':'pending'}">
-          <span class="rps-status-icon">${theirGuess!==null?'✅':'⌛'}</span>
+          <span class="rps-status-icon">${theirGuess!==null?'Submitted':'Waiting'}</span>
           <span class="rps-status-name">${youAreCreator?opponentLabel:creatorLabel} — ${theirGuess!==null?'Locked':'Guessing…'}</span>
         </div>
       </div>
       ${guessFrm}
-    </div>`;
-  } else {
-    info = resultBanner(game, youAreCreator, `
+    </div>`}else{info=resultBanner(game,youAreCreator,`
       <div class="ng-reveal">
-        <div class="ng-reveal-cell"><span class="ng-big">🎯</span><strong>Target</strong><span>${game.target}</span></div>
-        <div class="ng-reveal-cell"><span class="ng-big">🧑</span><strong>Your guess</strong><span>${yourGuess ?? 'N/A'}</span></div>
-        <div class="ng-reveal-cell"><span class="ng-big">🤖</span><strong>Their guess</strong><span>${theirGuess ?? 'N/A'}</span></div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-}
-
-// ── Word Guess (Wordle-style) ───────────────────────────────────────────────
-
-function renderWordGuess(game, youAreCreator, creatorLabel, opponentLabel) {
-  const _wgFocused = document.activeElement?.id === 'wgInput';
-  if (_wgFocused && game.status === 'active') return;
-  let info = '';
-  if (game.status === 'waiting') {
-    const roleMsg = youAreCreator ? `You set the word (${game.wordLength || '?'} letters). Waiting for guesser…`
-                                  : 'Waiting for game to start…';
-    info = statusBanner('🔤', roleMsg, `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const guessGrid = (game.guesses || []).map(g => {
-      const tiles = g.word.split('').map((l, i) => `<div class="wg-tile ${g.result[i]}">${l}</div>`).join('');
-      return `<div class="wg-row">${tiles}</div>`;
-    }).join('');
-
-    const remaining = game.maxGuesses - (game.guesses||[]).length;
-    const hintLine = !youAreCreator && game.hint ? `
-      <div class="wg-hint">💡 Hint — Scrambled: <strong style="letter-spacing:3px;color:var(--brand-light);font-size:15px">${game.hint}</strong></div>` : '';
-    const guessFrm  = !youAreCreator ? `
+        <div class="ng-reveal-cell"><strong>Target</strong><span>${game.target}</span></div>
+        <div class="ng-reveal-cell"><strong>Your guess</strong><span>${yourGuess??'N/A'}</span></div>
+        <div class="ng-reveal-cell"><strong>Their guess</strong><span>${theirGuess??'N/A'}</span></div>
+      </div>`)}elements.gameInfo.innerHTML=info}function renderWordGuess(game,youAreCreator,creatorLabel,opponentLabel){const _wgFocused=document.activeElement?.id==='wgInput';if(_wgFocused&&game.status==='active')return;let info='';if(game.status==='waiting'){const roleMsg=youAreCreator?`You set the word (${game.wordLength||'?'} letters). Waiting for guesser…`:'Waiting for game to start…';info=statusBanner(roleMsg,`Share code: ${currentGameCode}`)}else if(game.status==='active'){const guessGrid=(game.guesses||[]).map(g=>{const tiles=g.word.split('').map((l,i)=>`<div class="wg-tile ${g.result[i]}">${l}</div>`).join('');return`<div class="wg-row">${tiles}</div>`}).join('');const remaining=game.maxGuesses-(game.guesses||[]).length;const hintLine=!youAreCreator&&game.hint?`
+      <div class="wg-hint">Hint — Scrambled: <strong style="letter-spacing:3px;color:var(--brand-light);font-size:15px">${game.hint}</strong></div>`:'';const guessFrm=!youAreCreator?`
       <div class="wg-input-row">
-        <input type="text" id="wgInput" class="form-input" maxlength="${game.wordLength || 5}"
-               placeholder="${game.wordLength || '?'}-letter word" style="text-transform:uppercase;letter-spacing:3px;max-width:180px"
+        <input type="text" id="wgInput" class="form-input" maxlength="${game.wordLength||5}"
+               placeholder="${game.wordLength||'?'}-letter word" style="text-transform:uppercase;letter-spacing:3px;max-width:180px"
                onkeydown="if(event.key==='Enter')submitWordGuess()">
         <button class="btn btn-primary" onclick="submitWordGuess()">Guess</button>
       </div>
-      <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:8px">${remaining} guess${remaining!==1?'es':''} left</p>` : '';
-
-    const creatorView = youAreCreator ? `<p style="text-align:center;color:var(--text-muted);font-size:13px;margin-bottom:12px">
-      Your word: <strong style="color:var(--brand-light);letter-spacing:2px">${game.secretWord || '?????'}</strong><br>
-      Guesses: ${(game.guesses||[]).length} / ${game.maxGuesses}</p>` : '';
-
-    info = `<div class="game-status active">
+      <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:8px">${remaining} guess${remaining!==1?'es':''} left</p>`:'';const creatorView=youAreCreator?`<p style="text-align:center;color:var(--text-muted);font-size:13px;margin-bottom:12px">
+      Your word: <strong style="color:var(--brand-light);letter-spacing:2px">${game.secretWord||'?????'}</strong><br>
+      Guesses: ${(game.guesses||[]).length} / ${game.maxGuesses}</p>`:'';info=`<div class="game-status active">
       ${creatorView}
       ${hintLine}
-      <div class="wg-grid">${guessGrid || '<p style="text-align:center;color:var(--text-muted)">No guesses yet</p>'}</div>
+      <div class="wg-grid">${guessGrid||'<p style="text-align:center;color:var(--text-muted)">No guesses yet</p>'}</div>
       ${guessFrm}
-    </div>`;
-  } else {
-    const secretDisp = game.secretWord ? `<p style="font-size:13px;color:var(--text-muted);margin-top:8px">
-      The word was: <strong style="color:var(--brand-light);font-size:18px;letter-spacing:3px">${game.secretWord}</strong></p>` : '';
-    const guessGrid = (game.guesses || []).map(g => {
-      const tiles = g.word.split('').map((l, i) => `<div class="wg-tile ${g.result[i]}">${l}</div>`).join('');
-      return `<div class="wg-row">${tiles}</div>`;
-    }).join('');
-    info = resultBanner(game, youAreCreator, `${secretDisp}<div class="wg-grid" style="margin-top:12px">${guessGrid}</div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-}
-
-function submitWordGuess() {
-  const input = document.getElementById('wgInput');
-  if (!input) return;
-  const word = input.value.trim();
-  submitMove({ word });
-  input.value = '';
-}
-
-// ── Unified Move Submission ─────────────────────────────────────────────────
-
-async function makeGameMove(move) { submitMove({ position: move }); }
-
-async function submitMove(payload) {
-  try {
-    const r = await fetch(`/api/games/${currentGameCode}/move`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentSessionToken}` },
-      body: JSON.stringify(payload)
-    });
-    const data = await r.json();
-    if (r.ok) { updateGameBoard(); }
-    else { showNotification('Error: ' + data.error, 'error'); }
-  } catch (e) { showNotification('Error: ' + e.message, 'error'); }
-}
-
-// ── In-Game Chat ────────────────────────────────────────────────────────────
-
-function renderChat(game, youAreCreator) {
-  const box = document.getElementById('chatMessages');
-  if (!box) return;
-  const msgs = game.chat || [];
-  const newMsgs = msgs.filter(m => m.ts > chatPollTs);
-  if (newMsgs.length === 0 && msgs.length > 0 && chatPollTs > 0) return; // nothing new
-
-  box.innerHTML = msgs.length === 0 ? '<p class="chat-empty">No messages yet…</p>' : msgs.map(m => {
-    const isMe = m.from === currentSessionPhone;
-    if (m.voice) {
-      const src = `data:${m.mimeType || 'audio/webm'};base64,${m.voice}`;
-      return `<div class="chat-msg ${isMe?'mine':'theirs'}">
+    </div>`}else{const secretDisp=game.secretWord?`<p style="font-size:13px;color:var(--text-muted);margin-top:8px">
+      The word was: <strong style="color:var(--brand-light);font-size:18px;letter-spacing:3px">${game.secretWord}</strong></p>`:'';const guessGrid=(game.guesses||[]).map(g=>{const tiles=g.word.split('').map((l,i)=>`<div class="wg-tile ${g.result[i]}">${l}</div>`).join('');return`<div class="wg-row">${tiles}</div>`}).join('');info=resultBanner(game,youAreCreator,`${secretDisp}<div class="wg-grid" style="margin-top:12px">${guessGrid}</div>`)}elements.gameInfo.innerHTML=info}function submitWordGuess(){const input=document.getElementById('wgInput');if(!input)return;const word=input.value.trim();submitMove({word});input.value=''}async function makeGameMove(move){submitMove({position:move})}async function submitMove(payload){try{const r=await fetch(`/api/games/${currentGameCode}/move`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify(payload)});const data=await r.json();if(r.ok){updateGameBoard()}else{showNotification('Error: '+data.error,'error')}}catch(e){showNotification('Error: '+e.message,'error')}}function renderChat(game,youAreCreator){const box=document.getElementById('chatMessages');if(!box)return;const msgs=game.chat||[];const newMsgs=msgs.filter(m=>m.ts>chatPollTs);if(newMsgs.length===0&&msgs.length>0&&chatPollTs>0)return;box.innerHTML=msgs.length===0?'<p class="chat-empty">No messages yet…</p>':msgs.map(m=>{const isMe=m.from===currentSessionPhone;if(m.voice){const src=`data:${m.mimeType||'audio/webm'};base64,${m.voice}`;return`<div class="chat-msg ${isMe?'mine':'theirs'}">
         <div class="chat-bubble"><audio controls src="${src}" style="max-width:200px;height:36px"></audio></div>
-      </div>`;
-    }
-    return `<div class="chat-msg ${isMe?'mine':'theirs'}">
+      </div>`}return`<div class="chat-msg ${isMe?'mine':'theirs'}">
       <div class="chat-bubble">${escapeHtml(m.text)}</div>
-    </div>`;
-  }).join('');
-
-  if (newMsgs.length > 0) {
-    box.scrollTop = box.scrollHeight;
-    chatPollTs = Math.max(...msgs.map(m => m.ts));
-  } else if (chatPollTs === 0 && msgs.length > 0) {
-    box.scrollTop = box.scrollHeight;
-    chatPollTs = Math.max(...msgs.map(m => m.ts));
-  }
-}
-
-async function sendGameChatMessage() {
-  const input = document.getElementById('chatInput');
-  const msg = input ? input.value.trim() : '';
-  if (!msg || !currentGameCode) return;
-  input.value = '';
-  try {
-    await fetch(`/api/games/${currentGameCode}/chat`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentSessionToken}` },
-      body: JSON.stringify({ message: msg })
-    });
-    updateGameBoard();
-  } catch {}
-}
-
-async function toggleVoiceRecording() {
-  const btn = document.getElementById('voiceRecordBtn');
-  if (!isRecordingVoice) {
-    if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showNotification('🎙️ Voice notes require a secure connection (HTTPS). Use text chat instead.', 'error');
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorder = new MediaRecorder(stream);
-      audioChunks = [];
-      mediaRecorder.ondataavailable = e => audioChunks.push(e.data);
-      mediaRecorder.onstop = async () => {
-        const blob = new Blob(audioChunks, { type: 'audio/webm' });
-        const reader = new FileReader();
-        reader.onloadend = async () => {
-          const base64 = reader.result.split(',')[1];
-          await fetch(`/api/games/${currentGameCode}/voice`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${currentSessionToken}` },
-            body: JSON.stringify({ audioBase64: base64, mimeType: 'audio/webm' })
-          });
-          updateGameBoard();
-        };
-        reader.readAsDataURL(blob);
-        stream.getTracks().forEach(t => t.stop());
-      };
-      mediaRecorder.start();
-      isRecordingVoice = true;
-      if (btn) { btn.textContent = '⏹️'; btn.style.color = '#ef4444'; }
-    } catch (err) {
-      const msg = err.name === 'NotAllowedError' ? 'Microphone access denied — allow mic permission in your browser.' :
-                  err.name === 'NotFoundError'   ? 'No microphone found on this device.' :
-                  'Microphone error: ' + err.message;
-      showNotification('🎙️ ' + msg, 'error');
-    }
-  } else {
-    if (mediaRecorder) mediaRecorder.stop();
-    isRecordingVoice = false;
-    if (btn) { btn.textContent = '🎙️'; btn.style.color = ''; }
-  }
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-
-// ── Leaderboard ─────────────────────────────────────────────────────────────
-
-async function loadLeaderboard() {
-  const container = document.getElementById('leaderboardContainer');
-  if (!container) return;
-  container.innerHTML = '<div class="loading"><div class="spinner"></div><p>Loading…</p></div>';
-  try {
-    const r = await fetch('/api/leaderboard', { headers: { 'Authorization': `Bearer ${currentSessionToken}` }});
-    const data = await r.json();
-    if (!Array.isArray(data) || data.length === 0) {
-      container.innerHTML = '<p style="text-align:center;color:var(--text-muted);padding:40px">No game data yet — play some games first!</p>';
-      return;
-    }
-    const medals = ['🥇','🥈','🥉'];
-    container.innerHTML = `
+    </div>`}).join('');if(newMsgs.length>0){box.scrollTop=box.scrollHeight;chatPollTs=Math.max(...msgs.map(m=>m.ts))}else if(chatPollTs===0&&msgs.length>0){box.scrollTop=box.scrollHeight;chatPollTs=Math.max(...msgs.map(m=>m.ts))}}async function sendGameChatMessage(){const input=document.getElementById('chatInput');const msg=input?input.value.trim():'';if(!msg||!currentGameCode)return;input.value='';try{await fetch(`/api/games/${currentGameCode}/chat`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify({message:msg})});updateGameBoard()}catch{}}async function toggleVoiceRecording(){const btn=document.getElementById('voiceRecordBtn');if(!isRecordingVoice){if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showNotification('Voice notes require a secure connection (HTTPS). Use text chat instead.','error');return}try{const stream=await navigator.mediaDevices.getUserMedia({audio:true});mediaRecorder=new MediaRecorder(stream);audioChunks=[];mediaRecorder.ondataavailable=e=>audioChunks.push(e.data);mediaRecorder.onstop=async()=>{const blob=new Blob(audioChunks,{type:'audio/webm'});const reader=new FileReader();reader.onloadend=async()=>{const base64=reader.result.split(',')[1];await fetch(`/api/games/${currentGameCode}/voice`,{method:'POST',headers:{'Content-Type':'application/json','Authorization':`Bearer ${currentSessionToken}`},body:JSON.stringify({audioBase64:base64,mimeType:'audio/webm'})});updateGameBoard()};reader.readAsDataURL(blob);stream.getTracks().forEach(t=>t.stop())};mediaRecorder.start();isRecordingVoice=true;if(btn){btn.textContent='Stop';btn.style.color='#b42318'}}catch(err){const msg=err.name==='NotAllowedError'?'Microphone access denied — allow mic permission in your browser.':err.name==='NotFoundError'?'No microphone found on this device.':'Microphone error: '+err.message;showNotification(msg,'error')}}else{if(mediaRecorder)mediaRecorder.stop();isRecordingVoice=false;if(btn){btn.textContent='Voice';btn.style.color=''}}}function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,(character)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[character])}async function loadLeaderboard(){const container=document.getElementById('leaderboardContainer');if(!container)return;container.innerHTML='<div class="loading"><div class="spinner"></div><p>Loading…</p></div>';try{const r=await fetch('/api/leaderboard',{headers:{'Authorization':`Bearer ${currentSessionToken}`}});const data=await r.json();if(!Array.isArray(data)||data.length===0){container.innerHTML='<p style="text-align:center;color:var(--text-muted);padding:40px">No game data yet — play some games first!</p>';return}const medals=['#1','#2','#3'];container.innerHTML=`
       <div class="lb-header">
         <span class="lb-rank">Rank</span>
         <span class="lb-name">Player</span>
         <span class="lb-xp">XP</span>
         <span class="lb-wld">W / L / D</span>
-      </div>` +
-      data.map((p, i) => `
-        <div class="lb-row ${p.phone === currentSessionPhone ? 'lb-me' : ''}">
-          <span class="lb-rank">${medals[i] || '#'+(i+1)}</span>
+      </div>`+data.map((p,i)=>`
+        <div class="lb-row ${p.phone===currentSessionPhone?'lb-me':''}">
+          <span class="lb-rank">${medals[i]||'#'+(i+1)}</span>
           <span class="lb-name">${escapeHtml(p.name)}</span>
           <span class="lb-xp">${p.xp} XP</span>
           <span class="lb-wld">${p.wins} / ${p.losses} / ${p.draws}</span>
-        </div>`).join('');
-  } catch (e) {
-    container.innerHTML = '<p style="text-align:center;color:var(--error);padding:40px">Failed to load leaderboard</p>';
-  }
-}
-
-// ── Single-Player Mini-Games ────────────────────────────────────────────────
-
-function launchMemoryMatch() {
-  const overlay = document.getElementById('soloGameOverlay');
-  const content = document.getElementById('soloGameContent');
-  if (!overlay || !content) return;
-  overlay.classList.remove('hidden');
-
-  const EMOJIS = ['🐶','🐱','🦊','🐼','🦁','🐯','🐸','🐨'];
-  let cards = [...EMOJIS, ...EMOJIS].sort(() => Math.random() - 0.5);
-  let flipped = [], matched = [], locked = false, moves = 0;
-
-  function render() {
-    content.innerHTML = `
+        </div>`).join('')}catch(e){container.innerHTML='<p style="text-align:center;color:var(--error);padding:40px">Failed to load leaderboard</p>'}}let accountProfileOriginal=null;let accountLoading=false;async function accountFetch(path,options={}){try{const response=await fetch(path,{...options,headers:{...(options.body?{'Content-Type':'application/json'}:{}),'Authorization':`Bearer ${currentSessionToken}`,},});const data=await response.json().catch(()=>({}));if(!response.ok){return{ok:false,status:response.status,error:data.error||`Request failed (${response.status})`,data}}return{ok:true,status:response.status,data}}catch(error){return{ok:false,status:0,error:error.message||'Network error',data:{}}}}function accountFormatTime(value){if(value===null||value===undefined||value==='')return null;const ms=typeof value==='number'?value:Date.parse(value);if(!Number.isFinite(ms))return null;return new Date(ms).toLocaleString()}async function loadAccount(){const container=document.getElementById('accountContainer');if(!container||accountLoading)return;accountLoading=true;container.innerHTML='<div class="loading" style="grid-column:1/-1;"><div class="spinner"></div><p>Loading account…</p></div>';try{const[restrictions,profile,privacy,blocklist,groups]=await Promise.all([accountFetch('/api/account/restrictions'),accountFetch('/api/account/profile'),accountFetch('/api/account/privacy'),accountFetch('/api/account/blocklist'),accountFetch('/api/account/groups'),]);accountProfileOriginal=profile.ok?{name:profile.data.name||'',about:profile.data.about||''}:null;container.innerHTML=renderAccountBanner(restrictions)+renderAccountProfile(profile)+renderAccountPrivacy(privacy)+renderAccountGroups(groups)+renderAccountBlocklist(blocklist)}finally{accountLoading=false}}function renderAccountBanner(result){if(!result.ok){return`<section class="account-banner">
+      <div class="account-banner-title">Restriction status unknown</div>
+      <p class="account-banner-text">Could not check account restrictions: ${escapeHtml(result.error)}</p>
+    </section>`}const data=result.data||{};const reachout=data.reachout||null;const cap=data.cap||null;const errors=data.errors||{};const lines=[];if(data.reachoutActive){const ends=accountFormatTime(reachout&&reachout.endsAtMs);lines.push(`Reachout timelock is active${ends?` until ${ends}`:''}. WhatsApp may limit messaging new contacts until it ends.`)}if(data.capped){const quota=cap&&cap.total_quota!==undefined?` (${cap.used_quota??'?'} of ${cap.total_quota} new chats used)`:'';const cycleEnds=accountFormatTime(cap&&cap.cycleEndMs);lines.push(`New-chat message cap reached${quota}${cycleEnds?`, cycle ends ${cycleEnds}`:''}. Starting chats with new contacts may be blocked until then.`)}const quotaLine=cap&&cap.total_quota!==undefined&&!data.capped?`New chats this cycle: ${cap.used_quota??'?'} of ${cap.total_quota} used.`:null;const checked=accountFormatTime(data.checkedAt);const meta=[checked?`Checked ${checked}`:null,data.cached?'cached result':null,data.stale?'last known state, live check partly failed':null,].filter(Boolean).join(' · ');const metaHtml=meta?`<div class="account-meta">${escapeHtml(meta)}</div>`:'';if(data.restricted){return`<section class="account-banner is-warning" role="alert">
+      <div class="account-banner-title">Account restriction active</div>
+      ${lines.map((line)=>`<p class="account-banner-text">${escapeHtml(line)}</p>`).join('')}
+      ${metaHtml}
+    </section>`}const unknown=!reachout||!cap||errors.reachout||errors.cap;if(unknown){const problems=[errors.reachout?`reachout timelock: ${errors.reachout}`:(!reachout?'reachout timelock: no data':null),errors.cap?`new-chat cap: ${errors.cap}`:(!cap?'new-chat cap: no data':null),].filter(Boolean).join('; ');return`<section class="account-banner">
+      <div class="account-banner-title">Restriction status partly unknown</div>
+      <p class="account-banner-text">No active restriction was found in the checks that succeeded, but ${escapeHtml(problems)}.</p>
+      ${quotaLine?`<p class="account-banner-text">${escapeHtml(quotaLine)}</p>`:''}
+      ${metaHtml}
+    </section>`}return`<section class="account-banner is-ok">
+    <div class="account-banner-title">No account restrictions</div>
+    <p class="account-banner-text">No reachout timelock and the new-chat message cap has not been reached.${quotaLine?` ${escapeHtml(quotaLine)}`:''}</p>
+    ${metaHtml}
+  </section>`}function renderAccountProfile(result){if(!result.ok){return`<section class="setting-card account-card">
+      <div class="account-card-title">Profile</div>
+      <p class="account-error">Could not load profile: ${escapeHtml(result.error)}</p>
+    </section>`}const profile=result.data||{};return`<section class="setting-card account-card">
+    <div class="account-card-title">Profile</div>
+    <p class="account-card-help">Phone: ${escapeHtml(profile.phone||currentSessionPhone||'')}. Changes apply to the WhatsApp account itself.</p>
+    <div class="account-field">
+      <label for="accountNameInput">Display name (max 25 characters)</label>
+      <input type="text" id="accountNameInput" class="setting-input" maxlength="25"
+             value="${escapeHtml(profile.name||'')}" placeholder="Display name">
+    </div>
+    <div class="account-field">
+      <label for="accountAboutInput">About (max 139 characters)</label>
+      <textarea id="accountAboutInput" class="setting-textarea" maxlength="139"
+                placeholder="About">${escapeHtml(profile.about||'')}</textarea>
+    </div>
+    <div class="account-actions">
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveAccountProfile(this)">Save profile</button>
+      <button type="button" class="btn btn-danger btn-sm" onclick="removeAccountProfilePicture(this)">Remove profile picture</button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="loadAccount()">Refresh</button>
+    </div>
+  </section>`}const ACCOUNT_PRIVACY_LABELS={last:'Last seen',online:'Online',profile:'Profile photo',status:'About',readreceipts:'Read receipts',groupsadd:'Who can add you to groups',groupadd:'Who can add you to groups',calladd:'Who can call you',messages:'Messages',defense:'Defense',};const ACCOUNT_PRIVACY_VALUES={all:'Everyone',contacts:'My contacts',contact_blacklist:'My contacts except…',none:'Nobody',match_last_seen:'Same as last seen',known:'Known contacts',};const ACCOUNT_PRIVACY_AUDIENCE=[['all','Everyone'],['contacts','My contacts'],['contact_blacklist','My contacts except…'],['none','Nobody'],];const ACCOUNT_PRIVACY_FIELDS=[{key:'lastseen',label:'Last seen',options:ACCOUNT_PRIVACY_AUDIENCE},{key:'online',label:'Online',options:[['all','Everyone'],['match_last_seen','Same as last seen']]},{key:'profilepicture',label:'Profile photo',options:ACCOUNT_PRIVACY_AUDIENCE},{key:'status',label:'About',options:ACCOUNT_PRIVACY_AUDIENCE},{key:'readreceipts',label:'Read receipts',options:[['all','Everyone'],['none','Nobody']]},{key:'groupadd',label:'Who can add you to groups',options:ACCOUNT_PRIVACY_AUDIENCE.slice(0,3)},{key:'call',label:'Who can call you',options:[['all','Everyone'],['known','Known contacts']]},{key:'messages',label:'Messages',options:[['all','Everyone'],['contacts','My contacts']]},{key:'linkpreviews',label:'Link previews',options:[['false','On'],['true','Off']]},{key:'disappearing',label:'Default disappearing messages',options:[['0','Off'],['86400','24 hours'],['604800','7 days'],['7776000','90 days']]},];const ACCOUNT_PRIVACY_RAW_TO_FIELD={last:'lastseen',lastseen:'lastseen',online:'online',profile:'profilepicture',profilepicture:'profilepicture',status:'status',readreceipts:'readreceipts',groupadd:'groupadd',groupsadd:'groupadd',calladd:'call',call:'call',messages:'messages',disablelinkpreviews:'linkpreviews',linkpreviewsdisabled:'linkpreviews',disable_link_previews:'linkpreviews',disappearing:'disappearing',disappearingmode:'disappearing',defaultdisappearingmode:'disappearing',};function renderAccountPrivacy(result){if(!result.ok){return`<section class="setting-card account-card">
+      <div class="account-card-title">Privacy</div>
+      <p class="account-error">Could not load privacy settings: ${escapeHtml(result.error)}</p>
+    </section>`}const privacy=(result.data&&result.data.privacy)||{};const current=(result.data&&result.data.current)||{};const fieldRows=ACCOUNT_PRIVACY_FIELDS.map((field)=>{const known=current[field.key]!==undefined&&current[field.key]!==null;const currentValue=known?String(current[field.key]):'';const options=[known?'':'<option value="" selected disabled>Current value unknown</option>',...field.options.map(([value,label])=>`<option value="${escapeHtml(value)}" ${value===currentValue?'selected':''}>${escapeHtml(label)}</option>`),].join('');return`<div class="account-row">
+      <div class="account-row-main"><div class="account-row-name">${escapeHtml(field.label)}</div></div>
+      <select class="setting-select account-privacy-select" data-key="${escapeHtml(field.key)}"
+              data-label="${escapeHtml(field.label)}" data-current="${escapeHtml(currentValue)}"
+              aria-label="${escapeHtml(field.label)}" onchange="changeAccountPrivacy(this)">${options}</select>
+    </div>`}).join('');const extraRows=Object.entries(privacy).filter(([key])=>{const fieldKey=ACCOUNT_PRIVACY_RAW_TO_FIELD[String(key).toLowerCase()];return!fieldKey||current[fieldKey]===undefined}).map(([key,value])=>{const label=ACCOUNT_PRIVACY_LABELS[key]||key.replace(/[_-]+/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,(c)=>c.toUpperCase());const shown=ACCOUNT_PRIVACY_VALUES[value]||value;return`<div class="account-row">
+      <div class="account-row-main"><div class="account-row-name">${escapeHtml(label)}</div></div>
+      <div class="account-row-value">${escapeHtml(shown)}</div>
+    </div>`}).join('');return`<section class="setting-card account-card">
+    <div class="account-card-title">Privacy</div>
+    <p class="account-card-help">WhatsApp privacy settings for this account. You will be asked to confirm each change before it is applied.</p>
+    ${fieldRows}
+    ${extraRows}
+  </section>`}function renderAccountBlocklist(result){if(!result.ok){return`<section class="setting-card account-card account-wide">
+      <div class="account-card-title">Blocked contacts</div>
+      <p class="account-error">Could not load the blocklist: ${escapeHtml(result.error)}</p>
+    </section>`}const data=result.data||{};const entries=Array.isArray(data.blocklist)?data.blocklist:[];const staleNote=data.stale?'<p class="account-card-help">Showing the last known list; the live check failed.</p>':'';const rows=entries.length?entries.map((entry)=>{const title=entry.name||(entry.isLid?'Hidden number contact':`+${entry.number}`);const sub=entry.isLid?`Hidden number (LID ${entry.number})`:(entry.name?`+${entry.number}`:entry.jid);return`<div class="account-row">
+      <div class="account-row-main">
+        <div class="account-row-name">${escapeHtml(title)}</div>
+        <div class="account-row-sub">${escapeHtml(sub)}</div>
+      </div>
+      <button type="button" class="btn btn-secondary btn-sm" data-jid="${escapeHtml(entry.jid)}"
+              data-label="${escapeHtml(title)}" onclick="unblockAccountContact(this)">Unblock</button>
+    </div>`}).join(''):'<p class="account-empty">No blocked contacts.</p>';return`<section class="setting-card account-card account-wide">
+    <div class="account-card-title">Blocked contacts (${entries.length})</div>
+    <p class="account-card-help">Contacts blocked on this WhatsApp account.</p>
+    ${staleNote}
+    ${rows}
+  </section>`}async function saveAccountProfile(button){const nameInput=document.getElementById('accountNameInput');const aboutInput=document.getElementById('accountAboutInput');if(!nameInput||!aboutInput)return;const name=nameInput.value.trim();const about=aboutInput.value;const original=accountProfileOriginal||{name:'',about:''};const payload={};if(name!==original.name)payload.name=name;if(about!==original.about)payload.about=about;if(!Object.keys(payload).length){showNotification('No profile changes to save.','info');return}if(payload.name!==undefined&&(!payload.name||[...payload.name].length>25)){showNotification('Name must be between 1 and 25 characters.','error');return}if(payload.about!==undefined&&[...payload.about].length>139){showNotification('About must be 139 characters or fewer.','error');return}const summary=[payload.name!==undefined?`Name: ${payload.name}`:null,payload.about!==undefined?`About: ${payload.about||'(cleared)'}`:null,].filter(Boolean).join('\n');if(!confirm(`Save these profile changes to the WhatsApp account?\n\n${summary}`))return;button.disabled=true;const result=await accountFetch('/api/account/profile',{method:'POST',body:JSON.stringify(payload),});button.disabled=false;if(!result.ok){showNotification('Failed to save profile: '+result.error,'error');return}showNotification('Profile updated.','success');loadAccount()}async function removeAccountProfilePicture(button){if(!confirm('Remove the profile picture from this WhatsApp account?'))return;button.disabled=true;const result=await accountFetch('/api/account/profile/remove-picture',{method:'POST'});if(!result.ok){button.disabled=false;showNotification('Failed to remove profile picture: '+result.error,'error');return}showNotification('Profile picture removed.','success');loadAccount()}async function changeAccountPrivacy(select){const key=select.dataset.key;const label=select.dataset.label||key;const previous=select.dataset.current||'';const rawValue=select.value;const chosenLabel=select.options[select.selectedIndex]?.textContent||rawValue;if(!key||rawValue===''||rawValue===previous)return;if(!confirm(`Change "${label}" to "${chosenLabel}" on this WhatsApp account?`)){select.value=previous;return}const value=key==='linkpreviews'?rawValue==='true':key==='disappearing'?Number(rawValue):rawValue;select.disabled=true;const result=await accountFetch('/api/account/privacy',{method:'POST',body:JSON.stringify({key,value}),});if(!result.ok){select.disabled=false;select.value=previous;showNotification(`Failed to update ${label}: `+result.error,'error');return}showNotification(`${label} updated to ${chosenLabel}.`,'success');loadAccount()}async function unblockAccountContact(button){const jid=button.dataset.jid;const label=button.dataset.label||jid;if(!jid)return;if(!confirm(`Unblock ${label}? They will be able to message and call this number again.`))return;button.disabled=true;const result=await accountFetch('/api/account/blocklist/unblock',{method:'POST',body:JSON.stringify({jid}),});if(!result.ok){button.disabled=false;showNotification('Failed to unblock: '+result.error,'error');return}showNotification(`${label} unblocked.`,'success');loadAccount()}function renderAccountGroups(result){const groups=result.ok&&Array.isArray(result.data.groups)?result.data.groups:[];const groupOptions=groups.map((g)=>`<option value="${escapeHtml(g.jid)}">${escapeHtml(g.subject)} (${g.size})${g.isBotAdmin?'':' — bot not admin'}</option>`).join('');const listError=result.ok?'':`<p class="account-error">Could not load your groups: ${escapeHtml(result.error)}</p>`;return`<section class="setting-card account-card account-wide">
+    <div class="account-card-title">Groups</div>
+    <p class="account-card-help">Create a group, or pick one to view and change its settings. Settings changes need the bot to be a group admin.</p>
+    <div class="account-field">
+      <label for="accountGroupNameInput">New group name</label>
+      <input id="accountGroupNameInput" class="setting-input" type="text" maxlength="100" placeholder="Family">
+    </div>
+    <div class="account-field">
+      <label for="accountGroupMembersInput">Member numbers (one per line or comma separated)</label>
+      <textarea id="accountGroupMembersInput" class="setting-textarea" placeholder="254700000001&#10;254700000002"></textarea>
+    </div>
+    <div class="account-actions">
+      <button type="button" class="btn btn-primary btn-sm" onclick="createAccountGroup(this)">Create group</button>
+    </div>
+    <div id="accountGroupCreateResult" class="account-meta"></div>
+    ${listError}
+    <div class="account-field" style="margin-top:16px;">
+      <label for="accountGroupSelect">Group settings</label>
+      <select id="accountGroupSelect" class="setting-select" onchange="loadAccountGroupSettings(this)">
+        <option value="" selected>Select a group…</option>
+        ${groupOptions}
+      </select>
+    </div>
+    <div id="accountGroupSettings"></div>
+  </section>`}async function createAccountGroup(button){const nameInput=document.getElementById('accountGroupNameInput');const membersInput=document.getElementById('accountGroupMembersInput');const resultBox=document.getElementById('accountGroupCreateResult');if(!nameInput||!membersInput)return;const subject=nameInput.value.trim();const participants=membersInput.value.trim();if(!subject){showNotification('Enter a group name.','error');return}if(!participants){showNotification('Add at least one member number.','error');return}if(!confirm(`Create group "${subject}" on this WhatsApp account?`))return;button.disabled=true;const result=await accountFetch('/api/account/groups/create',{method:'POST',body:JSON.stringify({subject,participants}),});button.disabled=false;if(!result.ok){showNotification('Failed to create group: '+result.error,'error');return}const data=result.data||{};showNotification(`Group "${data.subject||subject}" created.`,'success');if(resultBox){resultBox.innerHTML=data.inviteLink?`Invite link: <a href="${escapeHtml(data.inviteLink)}" target="_blank" rel="noopener">${escapeHtml(data.inviteLink)}</a>`:'Group created. Invite link could not be fetched.'}nameInput.value='';membersInput.value=''}async function loadAccountGroupSettings(select){const box=document.getElementById('accountGroupSettings');if(!box)return;const jid=select.value;if(!jid){box.innerHTML='';return}box.innerHTML='<p class="account-empty">Loading settings…</p>';const result=await accountFetch(`/api/account/groups/settings?jid=${encodeURIComponent(jid)}`);if(!result.ok){box.innerHTML=`<p class="account-error">Could not load group settings: ${escapeHtml(result.error)}</p>`;return}const data=result.data||{};const settings=data.settings||{};const rows=Object.entries(settings).map(([key,s])=>{const known=s.value!==null&&s.value!==undefined;const options=[known?'':'<option value="" selected disabled>Current value unknown</option>',...(s.options||[]).map((o)=>`<option value="${escapeHtml(o.value)}" ${o.value===s.value?'selected':''}>${escapeHtml(o.label)}</option>`),].join('');return`<div class="account-row">
+      <div class="account-row-main"><div class="account-row-name">${escapeHtml(s.label)}</div></div>
+      <select class="setting-select account-privacy-select" data-jid="${escapeHtml(data.jid)}"
+              data-key="${escapeHtml(key)}" data-label="${escapeHtml(s.label)}"
+              data-current="${escapeHtml(known?s.value:'')}"
+              aria-label="${escapeHtml(s.label)}" ${data.isBotAdmin?'':'disabled'}
+              onchange="changeAccountGroupSetting(this)">${options}</select>
+    </div>`}).join('');box.innerHTML=(data.isBotAdmin?'':'<p class="account-card-help">The bot is not an admin in this group, so settings are read-only.</p>')+rows}async function changeAccountGroupSetting(select){const jid=select.dataset.jid;const key=select.dataset.key;const label=select.dataset.label||key;const previous=select.dataset.current||'';const value=select.value;const chosenLabel=select.options[select.selectedIndex]?.textContent||value;if(!jid||!key||!value||value===previous)return;if(!confirm(`Change "${label}" to "${chosenLabel}" for this group?`)){select.value=previous;return}select.disabled=true;const result=await accountFetch('/api/account/groups/settings',{method:'POST',body:JSON.stringify({jid,key,value}),});if(!result.ok){select.disabled=false;select.value=previous;showNotification(`Failed to update ${label}: `+result.error,'error');return}select.dataset.current=value;select.disabled=false;showNotification(`${label} updated to ${chosenLabel}.`,'success')}function launchMemoryMatch(){const overlay=document.getElementById('soloGameOverlay');const content=document.getElementById('soloGameContent');if(!overlay||!content)return;overlay.classList.remove('hidden');const SYMBOLS=['A','B','C','D','E','F','G','H'];let cards=[...SYMBOLS,...SYMBOLS].sort(()=>Math.random()-0.5);let flipped=[],matched=[],locked=false,moves=0;function render(){content.innerHTML=`
       <div class="solo-header">
-        <h3>🃏 Memory Match</h3>
+        <h3>Memory Match</h3>
         <p>Moves: <strong>${moves}</strong> | Pairs: <strong>${matched.length/2}</strong>/8</p>
         <button class="btn btn-secondary btn-sm" onclick="closeSoloGame()">✕ Close</button>
       </div>
       <div class="mm-grid">
-        ${cards.map((c, i) => `
+        ${cards.map((c,i)=>`
           <div class="mm-card ${flipped.includes(i)||matched.includes(i)?'flipped':''}"
                onclick="${locked||flipped.includes(i)||matched.includes(i)?'':''} handleMemoryClick(${i})">
-            <div class="mm-front">❓</div>
+            <div class="mm-front">?</div>
             <div class="mm-back">${c}</div>
           </div>`).join('')}
-      </div>`;
-    if (matched.length === cards.length) {
-      setTimeout(() => {
-        content.innerHTML += `<div class="solo-win">🎉 You matched all pairs in ${moves} moves!</div>`;
-      }, 300);
-    }
-  }
-
-  window.handleMemoryClick = (i) => {
-    if (locked || flipped.includes(i) || matched.includes(i)) return;
-    flipped.push(i);
-    moves++;
-    render();
-    if (flipped.length === 2) {
-      locked = true;
-      setTimeout(() => {
-        if (cards[flipped[0]] === cards[flipped[1]]) matched.push(...flipped);
-        flipped = []; locked = false;
-        render();
-      }, 900);
-    }
-  };
-  render();
-}
-
-function launchSnake() {
-  const overlay = document.getElementById('soloGameOverlay');
-  const content = document.getElementById('soloGameContent');
-  if (!overlay || !content) return;
-  overlay.classList.remove('hidden');
-
-  const COLS = 20, ROWS = 20, CELL = 18;
-  let snake = [{x:10,y:10}], dir = {x:1,y:0}, food = spawnFood(), score = 0, gameOver = false, interval;
-
-  function spawnFood() {
-    let f;
-    do { f = {x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)}; }
-    while (snake.some(s => s.x===f.x && s.y===f.y));
-    return f;
-  }
-
-  content.innerHTML = `
+      </div>`;if(matched.length===cards.length){setTimeout(()=>{content.innerHTML+=`<div class="solo-win">All pairs matched in ${moves} moves.</div>`},300)}}window.handleMemoryClick=(i)=>{if(locked||flipped.includes(i)||matched.includes(i))return;flipped.push(i);moves++;render();if(flipped.length===2){locked=true;setTimeout(()=>{if(cards[flipped[0]]===cards[flipped[1]])matched.push(...flipped);flipped=[];locked=false;render()},900)}};render()}function launchSnake(){const overlay=document.getElementById('soloGameOverlay');const content=document.getElementById('soloGameContent');if(!overlay||!content)return;overlay.classList.remove('hidden');const COLS=20,ROWS=20,CELL=18;let snake=[{x:10,y:10}],dir={x:1,y:0},food=spawnFood(),score=0,gameOver=false,interval;function spawnFood(){let f;do{f={x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)}}while(snake.some(s=>s.x===f.x&&s.y===f.y));return f}content.innerHTML=`
     <div class="solo-header">
-      <h3>🐍 Snake</h3>
+      <h3>Snake</h3>
       <p>Score: <strong id="snakeScore">0</strong></p>
       <button class="btn btn-secondary btn-sm" onclick="closeSoloGame()">✕ Close</button>
     </div>
-    <canvas id="snakeCanvas" width="${COLS*CELL}" height="${ROWS*CELL}" style="display:block;margin:0 auto;border:2px solid var(--border);border-radius:8px;background:#0a0a12"></canvas>
-    <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:8px">Arrow keys or WASD to move</p>`;
-
-  const canvas = document.getElementById('snakeCanvas');
-  const ctx = canvas.getContext('2d');
-
-  function draw() {
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle = '#6d28d9';
-    snake.forEach((s,i) => {
-      ctx.globalAlpha = i===0 ? 1 : 0.7;
-      ctx.beginPath(); ctx.roundRect(s.x*CELL+1, s.y*CELL+1, CELL-2, CELL-2, 3); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.arc(food.x*CELL+CELL/2, food.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2); ctx.fill();
-    document.getElementById('snakeScore').textContent = score;
-  }
-
-  function tick() {
-    const head = {x:(snake[0].x+dir.x+COLS)%COLS, y:(snake[0].y+dir.y+ROWS)%ROWS};
-    if (snake.some(s=>s.x===head.x&&s.y===head.y)) { clearInterval(interval); gameOver=true;
-      content.innerHTML += `<div class="solo-win">💀 Game Over! Score: ${score}<br><button class="btn btn-primary" onclick="launchSnake()">Play Again</button></div>`;
-      return;
-    }
-    snake.unshift(head);
-    if (head.x===food.x && head.y===food.y) { score+=10; food=spawnFood(); }
-    else snake.pop();
-    draw();
-  }
-
-  const keyMap = {ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},
-                  w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};
-  window.snakeKeyHandler = (e) => { if(keyMap[e.key]){e.preventDefault();const d=keyMap[e.key];if(d.x!=-dir.x||d.y!=-dir.y)dir=d;} };
-  document.addEventListener('keydown', window.snakeKeyHandler);
-
-  draw();
-  interval = setInterval(tick, 130);
-  window.snakeCleanup = () => { clearInterval(interval); document.removeEventListener('keydown', window.snakeKeyHandler); };
-}
-
-function closeSoloGame() {
-  const overlay = document.getElementById('soloGameOverlay');
-  if (overlay) overlay.classList.add('hidden');
-  if (window.snakeCleanup) { window.snakeCleanup(); window.snakeCleanup = null; }
-}
-
-// ── Concede Game ───────────────────────────────────────────────────────────
-
-async function concedeGame() {
-  if (!currentGameCode) return;
-  if (!confirm('Concede this game? You will be recorded as having lost.')) return;
-  try {
-    const r = await fetch(`/api/games/${currentGameCode}/concede`, {
-      method: 'POST',
-      headers: { 'Authorization': `Bearer ${currentSessionToken}` }
-    });
-    const data = await r.json();
-    if (r.ok) { showNotification('You conceded the game.', 'info'); updateGameBoard(); }
-    else { showNotification('Error: ' + data.error, 'error'); }
-  } catch (e) { showNotification('Error: ' + e.message, 'error'); }
-}
-
-// ── Multiplayer Memory Match Renderer ──────────────────────────────────────
-
-function renderMpMemory(game, youAreCreator, creatorLabel, opponentLabel) {
-  const pre     = youAreCreator ? 'creator' : 'opponent';
-  const oppPre  = youAreCreator ? 'opponent' : 'creator';
-  const myPairs   = (game[`${pre}Matched`]     || []).length / 2;
-  const theirPairs= (game[`${oppPre}Matched`] || []).length / 2;
-  const myMoves   = game[`${pre}Moves`]     || 0;
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🃏', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const myDone = game[`${pre}Done`];
-    info = `<div class="game-status active">
+    <canvas id="snakeCanvas" width="${COLS*CELL}" height="${ROWS*CELL}" style="display:block;margin:0 auto;border:1px solid var(--border);border-radius:8px;background:#f7f9f8"></canvas>
+    <p style="text-align:center;color:var(--text-muted);font-size:12px;margin-top:8px">Arrow keys or WASD to move</p>`;const canvas=document.getElementById('snakeCanvas');const ctx=canvas.getContext('2d');function draw(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#28624b';snake.forEach((s,i)=>{ctx.globalAlpha=i===0?1:0.7;ctx.beginPath();ctx.roundRect(s.x*CELL+1,s.y*CELL+1,CELL-2,CELL-2,3);ctx.fill()});ctx.globalAlpha=1;ctx.fillStyle='#b42318';ctx.beginPath();ctx.arc(food.x*CELL+CELL/2,food.y*CELL+CELL/2,CELL/2-2,0,Math.PI*2);ctx.fill();document.getElementById('snakeScore').textContent=score}function tick(){const head={x:(snake[0].x+dir.x+COLS)%COLS,y:(snake[0].y+dir.y+ROWS)%ROWS};if(snake.some(s=>s.x===head.x&&s.y===head.y)){clearInterval(interval);gameOver=true;content.innerHTML+=`<div class="solo-win">Game over. Score: ${score}<br><button class="btn btn-primary" onclick="launchSnake()">Play again</button></div>`;return}snake.unshift(head);if(head.x===food.x&&head.y===food.y){score+=10;food=spawnFood()}else snake.pop();draw()}const keyMap={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};window.snakeKeyHandler=(e)=>{if(keyMap[e.key]){e.preventDefault();const d=keyMap[e.key];if(d.x!=-dir.x||d.y!=-dir.y)dir=d}};document.addEventListener('keydown',window.snakeKeyHandler);draw();interval=setInterval(tick,130);window.snakeCleanup=()=>{clearInterval(interval);document.removeEventListener('keydown',window.snakeKeyHandler)}}function closeSoloGame(){const overlay=document.getElementById('soloGameOverlay');if(overlay)overlay.classList.add('hidden');if(window.snakeCleanup){window.snakeCleanup();window.snakeCleanup=null}}async function concedeGame(){if(!currentGameCode)return;if(!confirm('Concede this game? You will be recorded as having lost.'))return;try{const r=await fetch(`/api/games/${currentGameCode}/concede`,{method:'POST',headers:{'Authorization':`Bearer ${currentSessionToken}`}});const data=await r.json();if(r.ok){showNotification('You conceded the game.','info');updateGameBoard()}else{showNotification('Error: '+data.error,'error')}}catch(e){showNotification('Error: '+e.message,'error')}}function renderMpMemory(game,youAreCreator,creatorLabel,opponentLabel){const pre=youAreCreator?'creator':'opponent';const oppPre=youAreCreator?'opponent':'creator';const myPairs=(game[`${pre}Matched`]||[]).length/2;const theirPairs=(game[`${oppPre}Matched`]||[]).length/2;const myMoves=game[`${pre}Moves`]||0;let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){const myDone=game[`${pre}Done`];info=`<div class="game-status active">
       <div class="players">
-        <div class="player ${myDone?'winner':''}"><span class="symbol">🃏</span><span class="name">You</span></div>
+        <div class="player ${myDone?'winner':''}"><span class="symbol">M</span><span class="name">You</span></div>
         <div class="vs">VS</div>
-        <div class="player ${game[`${oppPre}Done`]?'winner':''}"><span class="symbol">🃏</span><span class="name">${youAreCreator?opponentLabel:creatorLabel}</span></div>
+        <div class="player ${game[`${oppPre}Done`]?'winner':''}"><span class="symbol">M</span><span class="name">${youAreCreator?opponentLabel:creatorLabel}</span></div>
       </div>
       <div class="mp-progress-row">
         <div class="mp-progress-cell">
@@ -1319,226 +296,33 @@ function renderMpMemory(game, youAreCreator, creatorLabel, opponentLabel) {
           <div class="mp-bar"><div class="mp-fill mp-fill-opp" style="width:${(theirPairs/8)*100}%"></div></div>
         </div>
       </div>
-      ${myDone ? '<p style="text-align:center;color:var(--success);font-weight:700;margin-top:8px">✅ You finished! Waiting for opponent…</p>' : ''}
-    </div>`;
-  } else {
-    info = resultBanner(game, youAreCreator, `
+      ${myDone?'<p style="text-align:center;color:var(--success);font-weight:700;margin-top:8px">You finished. Waiting for opponent…</p>':''}
+    </div>`}else{info=resultBanner(game,youAreCreator,`
       <div class="mp-progress-row" style="margin-top:12px">
         <div class="mp-progress-cell"><span class="mp-score">${myPairs}/8</span><span class="mp-label">Your pairs · ${myMoves} moves</span></div>
         <div class="mp-progress-cell"><span class="mp-score">${theirPairs}/8</span><span class="mp-label">Their pairs</span></div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-
-  // Render shared card board in single-player mode
-  const boardDiv = elements.board;
-  if (game.status !== 'active' || game[`${pre}Done`]) {
-    boardDiv.innerHTML = ''; boardDiv.style.display = 'none'; return;
-  }
-  boardDiv.style.display = 'block';
-  boardDiv.className = '';
-  boardDiv.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;max-width:340px;margin-left:auto;margin-right:auto';
-
-  const matched = game[`${pre}Matched`] || [];
-  window._mpMemFlipped = window._mpMemFlipped || [];
-
-  boardDiv.innerHTML = game.cards.map((emoji, i) => {
-    const isMatched  = matched.includes(i);
-    const isFlipped  = isMatched || window._mpMemFlipped.includes(i);
-    return `<div class="mm-card ${isFlipped?'flipped':''}" onclick="handleMpMemClick(${i})" style="height:60px">
-      <div class="mm-front" style="font-size:22px">❓</div>
-      <div class="mm-back"  style="font-size:22px">${emoji}</div>
-    </div>`;
-  }).join('');
-
-  window.handleMpMemClick = async (i) => {
-    const matched2 = game[`${pre}Matched`] || [];
-    if (matched2.includes(i) || window._mpMemFlipped.includes(i)) return;
-    window._mpMemFlipped.push(i);
-    updateGameBoard();
-    if (window._mpMemFlipped.length === 2) {
-      const [a, b] = window._mpMemFlipped;
-      window._mpMemFlipped = [];
-      await submitMove({ cardA: a, cardB: b });
-    }
-  };
-}
-
-// ── Multiplayer Snake Renderer ───────────────────────────────────────────────
-
-function renderMpSnake(game, youAreCreator, creatorLabel, opponentLabel) {
-  const pre    = youAreCreator ? 'creator' : 'opponent';
-  const oppPre = youAreCreator ? 'opponent' : 'creator';
-  const myScore    = game[`${pre}Score`]    || 0;
-  const theirScore = game[`${oppPre}Score`] || 0;
-
-  let info = '';
-  if (game.status === 'waiting') {
-    info = statusBanner('🐍', 'Waiting for opponent…', `Share code: ${currentGameCode}`);
-  } else if (game.status === 'active') {
-    const myDone = game[`${pre}Done`];
-    info = `<div class="game-status active">
+      </div>`)}elements.gameInfo.innerHTML=info;const boardDiv=elements.board;if(game.status!=='active'||game[`${pre}Done`]){boardDiv.innerHTML='';boardDiv.style.display='none';return}boardDiv.style.display='block';boardDiv.className='';boardDiv.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;max-width:340px;margin-left:auto;margin-right:auto';const matched=game[`${pre}Matched`]||[];window._mpMemFlipped=window._mpMemFlipped||[];boardDiv.innerHTML=game.cards.map((symbol,i)=>{const isMatched=matched.includes(i);const isFlipped=isMatched||window._mpMemFlipped.includes(i);return`<div class="mm-card ${isFlipped?'flipped':''}" onclick="handleMpMemClick(${i})" style="height:60px">
+      <div class="mm-front" style="font-size:22px">?</div>
+      <div class="mm-back"  style="font-size:22px">${escapeHtml(symbol)}</div>
+    </div>`}).join('');window.handleMpMemClick=async(i)=>{const matched2=game[`${pre}Matched`]||[];if(matched2.includes(i)||window._mpMemFlipped.includes(i))return;window._mpMemFlipped.push(i);updateGameBoard();if(window._mpMemFlipped.length===2){const[a,b]=window._mpMemFlipped;window._mpMemFlipped=[];await submitMove({cardA:a,cardB:b})}}}function renderMpSnake(game,youAreCreator,creatorLabel,opponentLabel){const pre=youAreCreator?'creator':'opponent';const oppPre=youAreCreator?'opponent':'creator';const myScore=game[`${pre}Score`]||0;const theirScore=game[`${oppPre}Score`]||0;let info='';if(game.status==='waiting'){info=statusBanner('Waiting for opponent',`Share code: ${currentGameCode}`)}else if(game.status==='active'){const myDone=game[`${pre}Done`];info=`<div class="game-status active">
       <div class="mp-progress-row">
         <div class="mp-progress-cell"><span class="mp-score">${myScore}</span><span class="mp-label">Your score</span></div>
         <div class="mp-progress-cell"><span class="mp-score">${theirScore}</span><span class="mp-label">${youAreCreator?opponentLabel:creatorLabel}'s score</span></div>
       </div>
-      ${myDone ? '<p style="text-align:center;color:var(--text-muted);margin-top:8px">Your snake has died — waiting for opponent…</p>' : ''}
-    </div>`;
-  } else {
-    info = resultBanner(game, youAreCreator, `
+      ${myDone?'<p style="text-align:center;color:var(--text-muted);margin-top:8px">Your snake has died — waiting for opponent…</p>':''}
+    </div>`}else{info=resultBanner(game,youAreCreator,`
       <div class="mp-progress-row" style="margin-top:12px">
         <div class="mp-progress-cell"><span class="mp-score">${myScore}</span><span class="mp-label">Your score</span></div>
         <div class="mp-progress-cell"><span class="mp-score">${theirScore}</span><span class="mp-label">Their score</span></div>
-      </div>`);
-  }
-  elements.gameInfo.innerHTML = info;
-
-  // Inline snake mini-game when active
-  const boardDiv = elements.board;
-  if (game.status !== 'active' || game[`${pre}Done`]) {
-    boardDiv.innerHTML = ''; boardDiv.style.display = 'none'; return;
-  }
-
-  if (boardDiv.querySelector('#mpSnakeCanvas')) return; // already rendered
-
-  const COLS = 18, ROWS = 14, CELL = 20;
-  boardDiv.style.display = 'block';
-  boardDiv.className = '';
-  boardDiv.style.cssText = 'display:block;text-align:center;margin-top:12px';
-  boardDiv.innerHTML = `
-    <p style="font-size:12px;color:var(--text-muted);margin-bottom:6px">🐍 Arrow keys / WASD · snake dies = score submits</p>
+      </div>`)}elements.gameInfo.innerHTML=info;const boardDiv=elements.board;if(game.status!=='active'||game[`${pre}Done`]){boardDiv.innerHTML='';boardDiv.style.display='none';return}if(boardDiv.querySelector('#mpSnakeCanvas'))return;const COLS=18,ROWS=14,CELL=20;boardDiv.style.display='block';boardDiv.className='';boardDiv.style.cssText='display:block;text-align:center;margin-top:12px';boardDiv.innerHTML=`
+    <p style="font-size:12px;color:var(--text-muted);margin-bottom:6px">Arrow keys or WASD · score submits when the snake is out</p>
     <canvas id="mpSnakeCanvas" width="${COLS*CELL}" height="${ROWS*CELL}" style="border:2px solid var(--border);border-radius:8px;background:#0a0a12"></canvas>
-  `;
-
-  const canvas = boardDiv.querySelector('#mpSnakeCanvas');
-  const ctx    = canvas.getContext('2d');
-  let snake = [{x:9,y:7}], dir = {x:1,y:0}, score = 0;
-
-  function spawnFood() {
-    let f;
-    do { f = {x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)}; }
-    while (snake.some(s => s.x===f.x && s.y===f.y));
-    return f;
-  }
-
-  let food = spawnFood();
-
-  function drawSnake() {
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.fillStyle = '#6d28d9';
-    snake.forEach((s,i) => {
-      ctx.globalAlpha = i===0 ? 1 : 0.7;
-      ctx.beginPath(); ctx.roundRect(s.x*CELL+1, s.y*CELL+1, CELL-2, CELL-2, 3); ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#ef4444';
-    ctx.beginPath(); ctx.arc(food.x*CELL+CELL/2, food.y*CELL+CELL/2, CELL/2-2, 0, Math.PI*2); ctx.fill();
-  }
-
-  async function tick() {
-    const head = {x:(snake[0].x+dir.x+COLS)%COLS, y:(snake[0].y+dir.y+ROWS)%ROWS};
-    if (snake.some(s=>s.x===head.x&&s.y===head.y)) {
-      clearInterval(window._mpSnakeInterval);
-      window._mpSnakeInterval = null;
-      document.removeEventListener('keydown', window._mpSnakeKey);
-      // Submit final score
-      await submitMove({ score, done: true });
-      updateGameBoard();
-      return;
-    }
-    snake.unshift(head);
-    if (head.x===food.x && head.y===food.y) { score+=10; food=spawnFood(); await submitMove({ score, done: false }); }
-    else snake.pop();
-    drawSnake();
-  }
-
-  const keyMap = {ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},
-                  w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};
-  window._mpSnakeKey = (e) => { if(keyMap[e.key]){e.preventDefault();const d=keyMap[e.key];if(d.x!=-dir.x||d.y!=-dir.y)dir=d;} };
-  document.addEventListener('keydown', window._mpSnakeKey);
-  drawSnake();
-  if (window._mpSnakeInterval) clearInterval(window._mpSnakeInterval);
-  window._mpSnakeInterval = setInterval(tick, 120);
-}
-
-// ── Back to Games ───────────────────────────────────────────────────────────
-
-function backToGames() {
-  currentGameCode = null; gamePlayerSymbol = null;
-  gameCreatorPhone = null; gameOpponentPhone = null;
-  chatPollTs = 0;
-  if (gamePollingInterval) { clearInterval(gamePollingInterval); gamePollingInterval = null; }
-  // Cleanup MP Snake if running
-  if (window._mpSnakeInterval) { clearInterval(window._mpSnakeInterval); window._mpSnakeInterval = null; }
-  if (window._mpSnakeKey) { document.removeEventListener('keydown', window._mpSnakeKey); window._mpSnakeKey = null; }
-  window._mpMemFlipped = [];
-  elements.gameBoard.classList.add('hidden');
-  elements.pendingGamesContainer.classList.add('hidden');
-  elements.joinGameForm.classList.add('hidden');
-  const chatSection = document.getElementById('gameChat');
-  if (chatSection) chatSection.classList.add('hidden');
-}
-
-
-function logout() {
-  localStorage.removeItem('sessionToken');
-  localStorage.removeItem('sessionPhone');
-  currentSessionToken = null;
-  currentSessionPhone = null;
-
-  elements.settingsDashboard.classList.add('hidden');
-  document.getElementById('authCard').classList.remove('hidden');
-  elements.loginForm.classList.remove('hidden');
-  elements.registerForm.classList.add('hidden');
-  elements.authNav.classList.remove('hidden');
-  elements.accessCodeGroup.classList.add('hidden');
-  elements.verifyCodeBtn.classList.add('hidden');
-
-  elements.masterPassword.value = '';
-  elements.loginPhone.value = '';
-  elements.accessCode.value = '';
-  elements.pairPhone.value = '';
-  elements.pairCodeBox.classList.add('hidden');
-  elements.pairCodeBox.textContent = '';
-  stopPairingCodePolling();
-  stopPairingStatusPolling();
-}
-
-function showNotification(message, type = 'info') {
-  const notification = document.createElement('div');
-  notification.className = `notification notification-${type}`;
-  notification.innerHTML = `
+  `;const canvas=boardDiv.querySelector('#mpSnakeCanvas');const ctx=canvas.getContext('2d');let snake=[{x:9,y:7}],dir={x:1,y:0},score=0;function spawnFood(){let f;do{f={x:Math.floor(Math.random()*COLS),y:Math.floor(Math.random()*ROWS)}}while(snake.some(s=>s.x===f.x&&s.y===f.y));return f}let food=spawnFood();function drawSnake(){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.fillStyle='#6d28d9';snake.forEach((s,i)=>{ctx.globalAlpha=i===0?1:0.7;ctx.beginPath();ctx.roundRect(s.x*CELL+1,s.y*CELL+1,CELL-2,CELL-2,3);ctx.fill()});ctx.globalAlpha=1;ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(food.x*CELL+CELL/2,food.y*CELL+CELL/2,CELL/2-2,0,Math.PI*2);ctx.fill()}async function tick(){const head={x:(snake[0].x+dir.x+COLS)%COLS,y:(snake[0].y+dir.y+ROWS)%ROWS};if(snake.some(s=>s.x===head.x&&s.y===head.y)){clearInterval(window._mpSnakeInterval);window._mpSnakeInterval=null;document.removeEventListener('keydown',window._mpSnakeKey);await submitMove({score,done:true});updateGameBoard();return}snake.unshift(head);if(head.x===food.x&&head.y===food.y){score+=10;food=spawnFood();await submitMove({score,done:false})}else snake.pop();drawSnake()}const keyMap={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0},w:{x:0,y:-1},s:{x:0,y:1},a:{x:-1,y:0},d:{x:1,y:0}};window._mpSnakeKey=(e)=>{if(keyMap[e.key]){e.preventDefault();const d=keyMap[e.key];if(d.x!=-dir.x||d.y!=-dir.y)dir=d}};document.addEventListener('keydown',window._mpSnakeKey);drawSnake();if(window._mpSnakeInterval)clearInterval(window._mpSnakeInterval);window._mpSnakeInterval=setInterval(tick,120)}function backToGames(){currentGameCode=null;gamePlayerSymbol=null;gameCreatorPhone=null;gameOpponentPhone=null;chatPollTs=0;if(gamePollingInterval){clearInterval(gamePollingInterval);gamePollingInterval=null}if(window._mpSnakeInterval){clearInterval(window._mpSnakeInterval);window._mpSnakeInterval=null}if(window._mpSnakeKey){document.removeEventListener('keydown',window._mpSnakeKey);window._mpSnakeKey=null}window._mpMemFlipped=[];elements.gameBoard.classList.add('hidden');elements.pendingGamesContainer.classList.add('hidden');elements.joinGameForm.classList.add('hidden');const chatSection=document.getElementById('gameChat');if(chatSection)chatSection.classList.add('hidden')}function logout(){if(statusRefreshInterval)clearInterval(statusRefreshInterval);statusRefreshInterval=null;localStorage.removeItem('sessionToken');localStorage.removeItem('sessionPhone');currentSessionToken=null;currentSessionPhone=null;accountProfileOriginal=null;if(elements.accountContainer)elements.accountContainer.innerHTML='';elements.settingsDashboard.classList.add('hidden');document.getElementById('authCard').classList.remove('hidden');elements.loginForm.classList.remove('hidden');elements.registerForm.classList.add('hidden');elements.restoreForm.classList.add('hidden');document.querySelectorAll('#authNav .nav-tab').forEach(btn=>btn.classList.remove('active'));document.querySelector('#authNav [data-mode="login"]')?.classList.add('active');elements.authNav.classList.remove('hidden');elements.accessCodeGroup.classList.add('hidden');elements.verifyCodeBtn.classList.add('hidden');elements.masterPassword.value='';elements.loginPhone.value='';elements.accessCode.value='';elements.pairPhone.value='';elements.restoreSessionId.value='';elements.restorePassword.value='';elements.pairCodeBox.classList.add('hidden');elements.pairCodeBox.textContent='';stopPairingCodePolling();stopPairingStatusPolling()}function showNotification(message,type='info'){const notification=document.createElement('div');notification.className=`notification notification-${type}`;notification.innerHTML=`
     <div class="notification-content">
-      <span class="notification-icon">${type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'}</span>
-      <span class="notification-message">${message}</span>
+      <span class="notification-message">${escapeHtml(message)}</span>
     </div>
     <button class="notification-close" onclick="this.parentElement.remove()">×</button>
-  `;
-
-  document.body.appendChild(notification);
-  
-  setTimeout(() => {
-    if (notification.parentElement) {
-      notification.style.animation = 'slideOutRight 0.3s ease-out';
-      setTimeout(() => notification.remove(), 300);
-    }
-  }, 5000);
-}
-
-function initApp() {
-  initAuthNavigation();
-
-  const token = localStorage.getItem('sessionToken');
-  const phone = localStorage.getItem('sessionPhone');
-
-  if (token && phone) {
-    currentSessionToken = token;
-    currentSessionPhone = phone;
-    loginSuccess();
-  }
-
-  const style = document.createElement('style');
-  style.textContent = `
+  `;document.body.appendChild(notification);setTimeout(()=>{if(notification.parentElement){notification.style.animation='slideOutRight 0.3s ease-out';setTimeout(()=>notification.remove(),300)}},5000)}function initApp(){initAuthNavigation();const token=localStorage.getItem('sessionToken');const phone=localStorage.getItem('sessionPhone');if(token&&phone){currentSessionToken=token;currentSessionPhone=phone;loginSuccess()}const style=document.createElement('style');style.textContent=`
     @keyframes slideIn {
       from { transform: translateY(-10px); opacity: 0; }
       to { transform: translateY(0); opacity: 1; }
@@ -1551,8 +335,4 @@ function initApp() {
       from { transform: translateX(0); opacity: 1; }
       to { transform: translateX(100%); opacity: 0; }
     }
-  `;
-  document.head.appendChild(style);
-}
-
-document.addEventListener('DOMContentLoaded', initApp);
+  `;document.head.appendChild(style)}document.addEventListener('DOMContentLoaded',initApp)

@@ -74,9 +74,7 @@ Click the button below and fill in the config vars when prompted, make sure you 
 | `OPENWEATHER_API_KEY` | API key for the `.weather` command | ❌ No |
 | `SESSION_ID` | Optional backup Session ID to restore at startup when no session is active | ❌ No |
 
-> 💡 On Heroku, set these under **Settings → Config Vars**.  
-> For local development, copy `.env.example` to `.env` and set the required variables there. Never commit the real `.env` file.
-> Keep both `MASTER_PASSWORD` and `SESSION_ID` private. `SESSION_ID` restores automatically on startup when no session is active; you can also restore a backup with `.pair <session ID>` or the dashboard’s **Restore session** tab. The weather command is unavailable unless `OPENWEATHER_API_KEY` is configured.
+> Keep both `MASTER_PASSWORD` and `SESSION_ID` private. `SESSION_ID` restores automatically on startup when no session is active; you can also restore a backup with `.pair <session ID>` or the dashboard’s **Restore session** tab. The weather command will be unavailable unless `OPENWEATHER_API_KEY` is configured.
 
 ---
 
@@ -90,9 +88,9 @@ cd CypherX-Ultra
 # 2. Install dependencies
 npm install
 
-# 3. Configure environment
-cp .env.example .env
-# Add your MASTER_PASSWORD, optional SESSION_ID, and other required variables to .env.
+# 3. Configure environment/settings.js
+
+# Add your MASTER_PASSWORD, optional SESSION_ID, and other required variables to settings.js/.env
 
 # 4. Start the bot
 npm start
